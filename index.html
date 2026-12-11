@@ -100,6 +100,8 @@ html,body{height:100%;background:var(--bg);color:var(--ink);font-family:'Inter',
 .actions-done-title{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);margin-bottom:8px}
 .action-done-item{display:flex;align-items:center;gap:10px;padding:6px 2px;font-size:14px;color:var(--ink4);text-decoration:line-through;cursor:pointer;touch-action:manipulation}
 .action-done-item .win-circle{width:20px;height:20px;background:var(--yellow);border-color:var(--yellow);color:var(--purple);text-decoration:none;font-size:10px}
+.todo-chip{max-width:100%}
+select.todo-chip{appearance:none;-webkit-appearance:none;width:auto;max-width:180px;text-overflow:ellipsis}
 .todo-count{font-size:12px;font-weight:600;color:var(--ink3);margin:2px 0 10px}
 .todo-done-toggle{width:100%;display:flex;justify-content:space-between;align-items:center;background:none;border:none;padding:6px 2px;font-family:inherit;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);cursor:pointer}
 .add-win-row{display:flex;gap:8px;margin-top:4px}
@@ -303,19 +305,20 @@ html,body{height:100%;background:var(--bg);color:var(--ink);font-family:'Inter',
     </div>
   </div>
   <div class="tab-bar">
-    <button class="tab-btn active" onclick="switchTab('daily',this)">Daily</button>
-    <button class="tab-btn" onclick="switchTab('exercise',this)">Exercise</button>
-    <button class="tab-btn" onclick="switchTab('nourish',this)">Nourishment</button>
-    <button class="tab-btn" onclick="switchTab('emotional',this)">Emotions</button>
-    <button class="tab-btn" onclick="switchTab('relationships',this)">Relationships</button>
-    <button class="tab-btn" onclick="switchTab('financial',this)">Money</button>
-    <button class="tab-btn" onclick="switchTab('journal',this)">Journal</button>
-    <button class="tab-btn" onclick="switchTab('inspire',this)">Inspire</button>
-    <button class="tab-btn" onclick="switchTab('environment',this)">Environment</button>
-    <button class="tab-btn" onclick="switchTab('todo',this)">To do</button>
-    <button class="tab-btn" onclick="switchTab('patterns',this)">✺ Patterns</button>
-    <button class="tab-btn" onclick="switchTab('night',this)">Night ✦</button>
-    <button class="tab-btn" onclick="switchTab('profile',this)">Profile</button>
+    <button class="tab-btn active" data-tab="daily" onclick="switchTab('daily',this)">Daily</button>
+    <button class="tab-btn" data-tab="goals" onclick="switchTab('goals',this)">◎ Goals</button>
+    <button class="tab-btn" data-tab="exercise" onclick="switchTab('exercise',this)">Exercise</button>
+    <button class="tab-btn" data-tab="nourish" onclick="switchTab('nourish',this)">Nourishment</button>
+    <button class="tab-btn" data-tab="emotional" onclick="switchTab('emotional',this)">Emotions</button>
+    <button class="tab-btn" data-tab="relationships" onclick="switchTab('relationships',this)">Relationships</button>
+    <button class="tab-btn" data-tab="financial" onclick="switchTab('financial',this)">Money</button>
+    <button class="tab-btn" data-tab="journal" onclick="switchTab('journal',this)">Journal</button>
+    <button class="tab-btn" data-tab="inspire" onclick="switchTab('inspire',this)">Inspire</button>
+    <button class="tab-btn" data-tab="environment" onclick="switchTab('environment',this)">Environment</button>
+    <button class="tab-btn" data-tab="todo" onclick="switchTab('todo',this)">To do</button>
+    <button class="tab-btn" data-tab="patterns" onclick="switchTab('patterns',this)">✺ Patterns</button>
+    <button class="tab-btn" data-tab="night" onclick="switchTab('night',this)">Night ✦</button>
+    <button class="tab-btn" data-tab="profile" onclick="switchTab('profile',this)">Profile</button>
   </div>
   <div class="feed">
     <div class="feed-inner" id="viewBody"></div>
@@ -506,13 +509,13 @@ async function fetchRemoteDB(){
 }
 function deepMergeDB(localD, staged){
   const out = {...localD};
-  const ARR = ['emotional','journal','dailyLog','nightlyReflections','relJournal'];
+  const ARR = ['emotional','journal','dailyLog','nightlyReflections','relJournal','relCheckinLog'];
   const skey = (e)=> (e && typeof e==='object') ? (e.id || JSON.stringify(e).slice(0,200)) : String(e).slice(0,200);
   for(const k of Object.keys(staged)){
     const sv = staged[k];
     if(sv==null) continue;
     const lv = out[k];
-    if(k==='todos' && Array.isArray(sv)){
+    if((k==='todos'||k==='lifeGoals') && Array.isArray(sv)){
       const byId={};
       [...sv, ...(Array.isArray(lv)?lv:[])].forEach(t=>{ if(!t||!t.id) return; const cur=byId[t.id]; if(!cur || (t.u||0) >= (cur.u||0)) byId[t.id]=t; });
       out[k]=Object.values(byId).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
@@ -531,7 +534,7 @@ function deepMergeDB(localD, staged){
 
 
 // ── Update check: GitHub Pages and browsers hold on to old copies of the app ──
-const APP_VERSION='20261211105903';
+const APP_VERSION='20261211112213';
 if(/[?&]v=\d+/.test(location.search)) history.replaceState(null,'',location.pathname+location.hash);
 async function checkForUpdate(){
   try{
@@ -819,6 +822,7 @@ function switchTab(tab,btn){
 function renderTab(){
   if(curTab==='daily') renderDaily();
   else if(curTab==='todo') renderTodo();
+  else if(curTab==='goals') renderGoals();
   else if(curTab==='patterns') renderPatterns();
   else if(curTab==='emotional') renderEmotional();
   else if(curTab==='relationships') renderRelationships();
@@ -941,6 +945,7 @@ function renderTodo(){
   ensureTodoOrder();
   const open=(DB.todos||[]).filter(t=>!t.done).sort((a,b)=>(a.order??0)-(b.order??0));
   const done=all.filter(t=>t.done).sort((a,b)=>(b.doneAt||0)-(a.doneAt||0));
+  const goalsList=lifeGoals();
   const row=(t)=>{
     const editing=todoEditingId===t.id;
     const pri=t.done?'':(t.priority||'');
@@ -952,6 +957,7 @@ function renderTodo(){
         <button class="todo-chip ${pri}" onclick="event.stopPropagation();cycleTodoPriority('${t.id}')">${priLabel}</button>
         <button class="todo-chip ${cat}" onclick="event.stopPropagation();cycleTodoCategory('${t.id}')">${catLabel}</button>
         <button class="todo-chip${inTop?' top3-on':''}" onclick="event.stopPropagation();toggleTodoTop3('${t.id}')">${inTop?'★ In Top 3':'→ Top 3'}</button>
+        ${goalsList.length?`<select class="todo-chip${t.goalId?' top3-on':''}" aria-label="Goal" onclick="event.stopPropagation()" onchange="setTodoGoal('${t.id}',this.value)"><option value="">◎ Goal</option>${goalsList.map(g=>`<option value="${g.id}"${t.goalId===g.id?' selected':''}>◎ ${esc(g.name)}</option>`).join('')}</select>`:''}
         <button class="todo-chip" onclick="event.stopPropagation();startEditTodo('${t.id}')">✎ Edit</button>
       </div>`;
     const body=editing
@@ -1534,7 +1540,7 @@ function openAddContact(){openModal(`<div class="modal-handle"></div><div class=
 function selRelType(btn,type){document.querySelectorAll('#typeSelector2 button').forEach(b=>{const rc=relColor(b.dataset.type);const on=b===btn;b.style.background=on?rc.c:rc.bg;b.style.borderColor=rc.c;b.style.color=on?rc.on:rc.ink;b.dataset.selected=on?'true':'false';});}
 function selConnScore(btn,score){document.querySelectorAll('#connScoreSelector button').forEach(b=>{b.style.background=b===btn?'var(--purple)':'var(--bg)';b.style.borderColor=b===btn?'var(--purple)':'var(--border2)';b.style.color=b===btn?'#fff':'var(--ink3)';b.dataset.selected=b===btn?'true':'false';});btn.dataset.score=score;}
 function saveContact(){const name=(document.getElementById('c_name').value||'').trim();if(!name)return;const typeBtn=document.querySelector('#typeSelector2 button[data-selected="true"]');const type=typeBtn?typeBtn.textContent:'Friend';const scoreBtn=document.querySelector('#connScoreSelector button[data-selected="true"]');const score=scoreBtn?parseInt(scoreBtn.dataset.score)||5:5;if(!DB.relationships)DB.relationships={contacts:[],lastCheckins:{},connectionScores:{},dailyScores:{}};DB.relationships.contacts.push({name,type});if(!DB.relationships.dailyScores)DB.relationships.dailyScores={};if(!DB.relationships.dailyScores[today()])DB.relationships.dailyScores[today()]={};DB.relationships.dailyScores[today()][name]=score;saveDB('relationships',DB.relationships);closeModal();renderRelationships();}
-function markCheckin(name){if(!DB.relationships)DB.relationships={contacts:[],lastCheckins:{},connectionScores:{}};if(!DB.relationships.lastCheckins)DB.relationships.lastCheckins={};DB.relationships.lastCheckins[name]=today();saveDB('relationships',DB.relationships);renderRelationships();}
+function markCheckin(name){if(!DB.relationships)DB.relationships={contacts:[],lastCheckins:{},connectionScores:{}};if(!DB.relationships.lastCheckins)DB.relationships.lastCheckins={};DB.relationships.lastCheckins[name]=today();saveDB('relationships',DB.relationships);if(!DB.relCheckinLog)DB.relCheckinLog=[];DB.relCheckinLog.unshift({id:Date.now().toString(),date:today(),name});DB.relCheckinLog=DB.relCheckinLog.slice(0,1000);saveDB('relCheckinLog',DB.relCheckinLog);renderRelationships();}
 function saveRelQ(){const text=(document.getElementById('rel_q_journal').value||'').trim();if(!text)return;if(!DB.relJournal)DB.relJournal=[];DB.relJournal.unshift({id:Date.now().toString(),date:today(),text});saveDB('relJournal',DB.relJournal);const conf=document.getElementById('relQConfirm');conf.style.opacity='1';setTimeout(()=>{conf.style.opacity='0';},1400);document.getElementById('rel_q_journal').value='';}
 function openKindMessage(name){const cards=KIND_MESSAGES.map((m,i)=>`<div style="background:var(--bg);border-radius:10px;padding:12px;margin-bottom:8px"><div style="font-size:11px;font-weight:700;color:var(--purple);margin-bottom:6px">${m.emoji} ${m.type}</div><div style="font-size:13px;color:var(--ink2);line-height:1.6;margin-bottom:8px">${esc(m.text)}</div><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="kind-send-btn send-sms" onclick="sendKindByIndex('sms',${i})">💬 Text</button><button class="kind-send-btn send-email" onclick="sendKindByIndex('email',${i})">📧 Email</button><button class="kind-send-btn send-copy" onclick="sendKindByIndex('copy',${i})">📋 Copy</button></div></div>`).join('');openModal(`<div class="modal-handle"></div><div class="modal-title">Send to ${esc(name)}</div><div style="max-height:60vh;overflow-y:auto">${cards}</div><button class="modal-cancel" onclick="closeModal()" style="width:100%;margin-top:8px">Close</button>`);}
 function sendKindByIndex(method,index){const m=KIND_MESSAGES[index];if(!m)return;sendMessage(method,m.text);}
@@ -1729,55 +1735,388 @@ function computePatterns(){
   return { observations: picked, question, activeDays: activeDays.size };
 }
 
-function renderPatterns(){
-  const { observations, question, activeDays } = computePatterns();
-  const chip = (tone)=>{
-    const s = TONE_STYLE[tone] || TONE_STYLE.gentle;
-    return `<span style="display:inline-block;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:4px 10px;border-radius:20px;background:${s.bg};color:${s.fg}">${s.label}</span>`;
-  };
-  let body = `
-    <div class="post">
-      <div class="post-header">
-        <div class="post-avatar">✺</div>
-        <div><div class="post-title">Patterns</div><div class="post-sub">What your data is telling you</div></div>
-      </div>
-      <div class="post-body">
-        <div style="font-size:14px;color:var(--ink3);line-height:1.55;margin-bottom:14px">Your results are created by patterns. Here's what two weeks of your own data reveals — no judgment, just noticing.</div>
-        <button class="primary-btn" id="patternRefreshBtn" onclick="renderPatterns()" style="width:auto;padding:12px 22px">↻ Notice again</button>
-      </div>
-    </div>`;
-
-  if(!observations.length){
-    body += `
-    <div class="post">
-      <div class="post-body" style="text-align:center;padding:28px 20px">
-        <div style="font-size:40px;margin-bottom:12px">🔭</div>
-        <div style="font-size:16px;font-weight:700;color:var(--ink2);margin-bottom:8px">Not enough data yet</div>
-        <div style="font-size:14px;color:var(--ink3);line-height:1.55;margin-bottom:16px">I need at least 3 days of check-ins before I can start noticing patterns. Log your emotions, exercise, or wins for a few days — then come back.</div>
-        <div style="font-size:13px;color:var(--ink4);font-style:italic">"${esc(question)}"</div>
-      </div>
-    </div>`;
-  } else {
-    observations.forEach(o=>{
-      body += `
-    <div class="post">
-      <div class="post-body">
-        <div style="margin-bottom:10px">${chip(o.tone)}</div>
-        <div style="font-size:15px;color:var(--ink2);line-height:1.6;margin-bottom:8px">${o.text}</div>
-        <div style="font-size:13px;color:var(--ink3);line-height:1.55">${esc(o.detail)}</div>
-      </div>
-    </div>`;
-    });
-    body += `
-    <div class="post" style="background:var(--purple-bg);border:1.5px solid var(--purple-light)">
-      <div class="post-body">
-        <div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--purple-dark);margin-bottom:8px">One question for today</div>
-        <div style="font-size:16px;font-weight:600;color:var(--ink);line-height:1.55;font-style:italic">"${esc(question)}"</div>
-      </div>
-    </div>`;
+// ═══════════════ GOALS — set your own, progress fills in from what you log ═══════════════
+const GOAL_AREAS={
+  wellness:{label:'Wellness',c:'#f7873f',bg:'#fef3ea',ink:'#9a4a12'},
+  money:{label:'Money',c:'#e8b20f',bg:'#fff6d6',ink:'#7a5a00'},
+  mindset:{label:'Mindset',c:'#e3418a',bg:'#fdeef5',ink:'#a3215c'},
+  relationships:{label:'Relationships',c:'#272264',bg:'#e9e7f3',ink:'#272264'},
+  custom:{label:'Your own',c:'#3a9d6b',bg:'#e6f5ec',ink:'#22764c'}
+};
+const GOAL_SOURCES={
+  exercise:'Workouts on the Exercise tab',
+  tagged:'To-dos tagged to this goal',
+  checkins:'Relationship check-ins (✓ Seen)',
+  reflection:'Nightly reflections',
+  journal:'Journal entries'
+};
+const GOAL_SOURCE_SHORT={exercise:'workouts',tagged:'tagged to-dos',checkins:'check-ins',reflection:'reflections',journal:'journal'};
+const GOAL_DEFAULT_SOURCES={wellness:['exercise','tagged'],money:['tagged'],mindset:['reflection','journal'],relationships:['checkins','tagged'],custom:['tagged']};
+function areaOf(g){return GOAL_AREAS[g.area]||GOAL_AREAS.custom;}
+function areaName(g){return g.area==='custom'?((g.customArea||'').trim()||'Your own'):areaOf(g).label;}
+function lifeGoals(){return (DB.lifeGoals||[]).slice().sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));}
+function dateAddDays(iso,n){const d=new Date(iso+'T12:00:00');d.setDate(d.getDate()+n);return isoLocal(d);}
+function weekDates(ws){return Array.from({length:7},(_,i)=>dateAddDays(ws,i));}
+function energyByDate(){
+  const m={};(DB.emotional||[]).forEach(e=>{const v=Number(e.energy);if(e.date&&v>0&&m[e.date]==null)m[e.date]=v;});
+  const t=today();if(m[t]==null&&Number(DB.todayEnergy)>0)m[t]=Number(DB.todayEnergy);
+  return m;
+}
+function movedOn(d){const ex=DB.exerciseLogs||{};return !!(ex[d]&&String(ex[d]).trim());}
+function doneDate(t){return t&&t.done&&t.doneAt?isoLocal(new Date(t.doneAt)):null;}
+function goalActivityDays(g){
+  const s=new Set();const src=g.sources||[];
+  if(src.includes('exercise'))Object.keys(DB.exerciseLogs||{}).forEach(d=>{if(movedOn(d))s.add(d);});
+  if(src.includes('tagged'))(DB.todos||[]).forEach(t=>{if(t.goalId===g.id){const d=doneDate(t);if(d)s.add(d);}});
+  if(src.includes('checkins'))(DB.relCheckinLog||[]).forEach(e=>{if(e&&e.date)s.add(e.date);});
+  if(src.includes('reflection'))Object.keys(DB.nightlyReflections||{}).forEach(d=>s.add(d));
+  if(src.includes('journal'))(DB.journal||[]).forEach(j=>{if(j&&j.date)s.add(j.date);});
+  return s;
+}
+function linkedMoneyGoal(g){return g.moneyGoalId?((DB.financial||{}).goals||[]).find(x=>x.id===g.moneyGoalId):null;}
+function goalProgress(g){
+  const ws=weekStartKey(),wd=weekDates(ws),t=today();
+  if(g.type==='number'){
+    const mg=linkedMoneyGoal(g);
+    const cur=mg?(Number(mg.saved)||0):(Number(g.current)||0);
+    const target=Number(g.target)||0;const pct=target>0?Math.min(100,Math.round(cur/target*100)):0;
+    return {pct,label:`${money(cur)} of ${money(target)}`,short:`${pct}%`,cur,target,met:target>0&&cur>=target};
   }
+  if(g.type==='feeling'){
+    const eb=energyByDate();
+    const vals=wd.filter(d=>d<=t&&eb[d]!=null).map(d=>eb[d]);
+    const prevVals=weekDates(dateAddDays(ws,-7)).filter(d=>eb[d]!=null).map(d=>eb[d]);
+    const avg=vals.length?patternAvg(vals):null,prev=prevVals.length?patternAvg(prevVals):null;
+    const target=Number(g.target)||8;const pct=avg==null?0:Math.min(100,Math.round(avg/target*100));
+    return {pct,label:avg==null?'No energy check-ins yet this week':`Avg ${avg.toFixed(1)} / 10 this week (aiming for ${target})`,short:avg==null?'—':`${avg.toFixed(1)}/10`,avg,prev,target,met:avg!=null&&avg>=target};
+  }
+  const days=goalActivityDays(g);const target=Math.max(1,Number(g.target)||1);
+  const count=wd.filter(d=>days.has(d)).length;
+  let streak=0,w=dateAddDays(ws,-7);
+  for(let i=0;i<52;i++){if(weekDates(w).filter(d=>days.has(d)).length>=target){streak++;w=dateAddDays(w,-7);}else break;}
+  if(count>=target)streak++;
+  const daysLeft=6-new Date().getDay();
+  return {pct:Math.min(100,Math.round(count/target*100)),label:`${count} of ${target} this week`,short:`${count} of ${target}`,count,target,streak,daysLeft,met:count>=target,onTrack:count>=target||count+daysLeft>=target};
+}
+function goalSourceText(g){
+  if(g.type==='number'){const mg=linkedMoneyGoal(g);return mg?`from Money · ${mg.name}`:'you add amounts here';}
+  if(g.type==='feeling')return 'from your energy check-ins';
+  const s=(g.sources||[]).map(k=>GOAL_SOURCE_SHORT[k]).filter(Boolean);
+  return s.length?'from '+s.join(' + '):'turn on a source to track it';
+}
 
-  document.getElementById('viewBody').innerHTML = body;
+let goalEditId=null,goalDraft=null,goalDeleteArmed=false;
+function blankGoalDraft(){return {id:null,name:'',area:'wellness',customArea:'',type:'habit',target:4,sources:[...GOAL_DEFAULT_SOURCES.wellness],why:'',moneyGoalId:'',current:0,sourcesTouched:false};}
+function newGoal(){goalEditId='new';goalDraft=blankGoalDraft();goalDeleteArmed=false;renderGoals();const e=document.getElementById('goalNameInp');if(e){e.scrollIntoView({block:'center'});e.focus();}}
+function editGoal(id){const g=lifeGoals().find(x=>x.id===id);if(!g)return;goalEditId=id;goalDeleteArmed=false;goalDraft={...blankGoalDraft(),...g,sources:[...(g.sources||[])],sourcesTouched:true};renderGoals();}
+function cancelGoalEdit(){goalEditId=null;goalDraft=null;renderGoals();}
+function setGoalDraft(k,v){
+  if(!goalDraft)return;
+  if(k==='area'){goalDraft.area=v;if(!goalDraft.sourcesTouched)goalDraft.sources=[...(GOAL_DEFAULT_SOURCES[v]||['tagged'])];
+    if(!goalDraft.id&&v==='money'&&goalDraft.type==='habit'){goalDraft.type='number';goalDraft.target=1000;}}
+  else if(k==='type'){goalDraft.type=v;goalDraft.target=v==='habit'?4:v==='feeling'?8:(Number(goalDraft.target)>10?goalDraft.target:1000);}
+  else if(k==='src'){goalDraft.sourcesTouched=true;const s=new Set(goalDraft.sources||[]);s.has(v)?s.delete(v):s.add(v);goalDraft.sources=[...s];}
+  else if(k==='step'){const lim=goalDraft.type==='feeling'?10:7;goalDraft.target=Math.max(1,Math.min(lim,(Number(goalDraft.target)||1)+v));}
+  else goalDraft[k]=v;
+  renderGoals();
+}
+function saveGoalDraft(){
+  const d=goalDraft;if(!d)return;
+  const name=(d.name||'').trim();
+  if(!name){showToast('Give your goal a name first');const e=document.getElementById('goalNameInp');if(e)e.focus();return;}
+  const now=Date.now();
+  const g={id:d.id||('lg'+now.toString(36)+Math.random().toString(36).slice(2,5)),name,area:d.area,customArea:(d.customArea||'').trim(),type:d.type,
+    target:Number(d.target)||0,sources:d.type==='habit'?[...(d.sources||[])]:[],why:(d.why||'').trim(),moneyGoalId:d.type==='number'?(d.moneyGoalId||''):'',
+    current:Number(d.current)||0,createdAt:d.createdAt||now,u:now};
+  const list=(DB.lifeGoals||[]).filter(x=>x.id!==g.id);list.push(g);
+  saveDB('lifeGoals',list);goalEditId=null;goalDraft=null;burstConfetti();showToast(d.id?'Goal updated ✦':'Goal set ✦');renderGoals();
+}
+function deleteGoalDraft(){
+  if(!goalDraft||!goalDraft.id)return;
+  if(!goalDeleteArmed){goalDeleteArmed=true;renderGoals();return;}
+  const id=goalDraft.id;tombstone('lifeGoals',id);
+  saveDB('lifeGoals',(DB.lifeGoals||[]).filter(x=>x.id!==id));
+  const now=Date.now();DB.todos=(DB.todos||[]).map(t=>t.goalId===id?{...t,goalId:'',u:now}:t);saveDB('todos',DB.todos);
+  goalEditId=null;goalDraft=null;goalDeleteArmed=false;renderGoals();
+}
+function addGoalAmount(id){
+  const e=document.getElementById('gnum_'+id);const v=parseFloat((e&&e.value)||'');if(!v)return;
+  const now=Date.now();
+  saveDB('lifeGoals',(DB.lifeGoals||[]).map(g=>g.id===id?{...g,current:(Number(g.current)||0)+v,u:now}:g));
+  showToast(`Added ${money(v)} ✦`);renderGoals();
+}
+function goalRing(pct,color,label){
+  const c=163.4;
+  return `<div style="text-align:center;min-width:0"><svg width="60" height="60" viewBox="0 0 64 64" role="img" aria-label="${esc(label)} ${pct} percent"><circle cx="32" cy="32" r="26" fill="none" stroke="#f3f2f9" stroke-width="7"/><circle cx="32" cy="32" r="26" fill="none" stroke="${color}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(c*pct/100).toFixed(1)} ${c}" transform="rotate(-90 32 32)"/><text x="32" y="37" text-anchor="middle" font-size="13" font-weight="700" fill="#272264" font-family="Inter,sans-serif">${pct}%</text></svg><div style="font-size:11px;font-weight:600;color:var(--ink2);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(label)}</div></div>`;
+}
+function goalFormHtml(){
+  const d=goalDraft;const A=GOAL_AREAS[d.area]||GOAL_AREAS.custom;
+  const L='display:block;font-size:12px;font-weight:700;color:var(--ink3);margin:14px 0 6px';
+  const areaPill=k=>{const a=GOAL_AREAS[k],on=d.area===k;return `<button type="button" onclick="setGoalDraft('area','${k}')" style="font-family:inherit;font-size:12px;font-weight:${on?800:600};padding:8px 12px;border-radius:99px;border:${on?2:1.5}px ${k==='custom'&&!on?'dashed':'solid'} ${on?a.c:'var(--border2)'};background:${on?a.bg:'#fff'};color:var(--ink2);cursor:pointer;touch-action:manipulation">${k==='custom'?'+ Your own':a.label}</button>`;};
+  const typeBtn=(k,lab,sub)=>{const on=d.type===k;return `<button type="button" onclick="setGoalDraft('type','${k}')" style="text-align:left;font-family:inherit;padding:10px 10px;border-radius:10px;border:${on?2:1.5}px solid ${on?'var(--purple)':'var(--border2)'};background:#fff;color:var(--ink2);cursor:pointer;touch-action:manipulation"><span style="display:block;font-size:13px;font-weight:${on?800:600}">${lab}</span><span style="display:block;font-size:11px;color:var(--ink3);margin-top:2px;line-height:1.3">${sub}</span></button>`;};
+  const step=(unit)=>`<div style="display:flex;align-items:center;gap:10px"><button type="button" aria-label="Less" onclick="setGoalDraft('step',-1)" style="width:44px;height:44px;border-radius:50%;border:1.5px solid var(--border2);background:#fff;font-family:inherit;font-size:20px;color:var(--ink2);cursor:pointer">−</button><span style="font-size:20px;font-weight:800;min-width:22px;text-align:center;color:var(--ink2)">${Number(d.target)||1}</span><button type="button" aria-label="More" onclick="setGoalDraft('step',1)" style="width:44px;height:44px;border-radius:50%;border:1.5px solid var(--border2);background:#fff;font-family:inherit;font-size:20px;color:var(--ink2);cursor:pointer">+</button><span style="font-size:13px;color:var(--ink3)">${unit}</span></div>`;
+  const toggle=(k)=>{const on=(d.sources||[]).includes(k);return `<button type="button" onclick="setGoalDraft('src','${k}')" style="display:flex;justify-content:space-between;align-items:center;width:100%;padding:9px 0;background:none;border:none;font-family:inherit;font-size:13px;font-weight:600;color:${on?'var(--ink2)':'var(--ink3)'};cursor:pointer;text-align:left;touch-action:manipulation" aria-pressed="${on}"><span>${GOAL_SOURCES[k]}</span><span style="width:40px;height:24px;border-radius:99px;background:${on?'var(--purple)':'var(--border2)'};position:relative;flex-shrink:0"><span style="position:absolute;${on?'right':'left'}:3px;top:3px;width:18px;height:18px;border-radius:50%;background:${on?'var(--yellow)':'#fff'}"></span></span></button>`;};
+  const mgs=((DB.financial||{}).goals||[]);
+  let targetHtml='';
+  if(d.type==='habit'){
+    targetHtml=`<span style="${L}">How often?</span>${step('days per week')}
+      <span style="${L}">Count progress from</span><div>${Object.keys(GOAL_SOURCES).map(toggle).join('')}</div>`;
+  } else if(d.type==='feeling'){
+    targetHtml=`<span style="${L}">Where you want to be</span>${step('out of 10 energy')}
+      <div style="font-size:12px;color:var(--ink3);margin-top:8px;line-height:1.5">Measured from the energy you log on the Emotions tab.</div>`;
+  } else {
+    targetHtml=`<label for="goalTargetInp" style="${L}">Target amount</label>
+      <input class="add-win-inp" id="goalTargetInp" type="number" inputmode="decimal" style="width:100%;box-sizing:border-box" value="${Number(d.target)||''}" oninput="goalDraft.target=this.value">
+      <label for="goalLinkSel" style="${L}">Count progress from</label>
+      <select class="add-win-inp" id="goalLinkSel" style="width:100%;box-sizing:border-box" onchange="setGoalDraft('moneyGoalId',this.value)">
+        <option value="">I'll add amounts here myself</option>
+        ${mgs.map(m=>`<option value="${m.id}"${d.moneyGoalId===m.id?' selected':''}>Money tab · ${esc(m.name)}</option>`).join('')}
+      </select>
+      ${d.moneyGoalId?'':`<label for="goalCurInp" style="${L}">Where you are now</label><input class="add-win-inp" id="goalCurInp" type="number" inputmode="decimal" style="width:100%;box-sizing:border-box" value="${Number(d.current)||0}" oninput="goalDraft.current=this.value">`}`;
+  }
+  return `<div style="background:${A.bg};border:2px solid ${A.c};border-radius:14px;padding:14px 16px">
+    <div style="font-size:10px;font-weight:800;letter-spacing:.1em;color:${A.ink}">${d.id?'EDIT GOAL':'NEW GOAL'}</div>
+    <label for="goalNameInp" style="${L}">Your goal, in your words</label>
+    <input class="add-win-inp" id="goalNameInp" style="width:100%;box-sizing:border-box;font-weight:600" placeholder="e.g. Move my body 4x a week" value="${esc(d.name).replace(/"/g,'&quot;')}" oninput="goalDraft.name=this.value">
+    <span style="${L}">Area of life</span>
+    <div style="display:flex;flex-wrap:wrap;gap:6px">${['wellness','money','mindset','relationships','custom'].map(areaPill).join('')}</div>
+    ${d.area==='custom'?`<input class="add-win-inp" style="width:100%;box-sizing:border-box;margin-top:8px" placeholder="Name your area (Career, Faith, Creativity…)" value="${esc(d.customArea).replace(/"/g,'&quot;')}" oninput="goalDraft.customArea=this.value">`:''}
+    <span style="${L}">Track it as</span>
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px">${typeBtn('habit','Habit','Do it a few times a week')}${typeBtn('number','Number','Reach an amount')}${typeBtn('feeling','Feeling','Feel more energy')}</div>
+    ${targetHtml}
+    <label for="goalWhyInp" style="${L}">Why it matters to you</label>
+    <textarea class="ta" id="goalWhyInp" rows="2" placeholder="So I can…" oninput="goalDraft.why=this.value">${esc(d.why)}</textarea>
+    <div style="display:flex;gap:8px;margin-top:12px;align-items:center">
+      <button class="primary-btn" style="flex:1;margin:0;padding:13px" onclick="saveGoalDraft()">${d.id?'Save':'Set this goal'}</button>
+      <button onclick="cancelGoalEdit()" style="padding:12px 10px;font-family:inherit;font-size:13px;font-weight:600;background:none;color:var(--ink3);border:none;cursor:pointer">Cancel</button>
+    </div>
+    ${d.id?`<button onclick="deleteGoalDraft()" style="margin-top:6px;background:none;border:none;font-family:inherit;font-size:12px;font-weight:600;color:${goalDeleteArmed?'#c0264f':'var(--ink3)'};text-decoration:underline;cursor:pointer;padding:4px 0">${goalDeleteArmed?'Tap again to delete this goal':'Delete goal'}</button>`:''}
+  </div>`;
+}
+function renderGoals(){
+  const goals=lifeGoals();
+  const groups=[];
+  goals.forEach(g=>{const k=g.area==='custom'?'c:'+areaName(g):g.area;let gr=groups.find(x=>x.k===k);if(!gr){gr={k,g,list:[]};groups.push(gr);}gr.list.push(g);});
+  const rings=groups.length?`<div style="display:grid;grid-template-columns:repeat(${Math.min(4,groups.length)},minmax(0,1fr));gap:6px;margin-top:12px">${groups.map(gr=>goalRing(Math.round(patternAvg(gr.list.map(g=>goalProgress(g).pct))),areaOf(gr.g).c,areaName(gr.g))).join('')}</div>`:'';
+  const card=g=>{
+    if(goalEditId===g.id)return goalFormHtml();
+    const a=areaOf(g),p=goalProgress(g);
+    return `<div style="background:${a.bg};border-radius:14px;padding:14px 16px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span style="font-size:10px;font-weight:800;letter-spacing:.1em;color:${a.ink};text-transform:uppercase">${esc(areaName(g))} · ${g.type}</span><button class="todo-chip" onclick="editGoal('${g.id}')">✎ Edit</button></div>
+      <div style="font-size:17px;font-weight:700;color:var(--ink2);margin-top:6px;overflow-wrap:anywhere">${esc(g.name)}</div>
+      <div style="height:8px;background:#fff;border-radius:99px;margin-top:10px"><div style="width:${p.pct}%;height:8px;background:${a.c};border-radius:99px"></div></div>
+      <div style="font-size:12px;color:var(--ink3);margin-top:8px;line-height:1.45">${esc(p.label)}${p.streak>1?` · ${p.streak}-week streak`:''} · ${esc(goalSourceText(g))}</div>
+      ${g.why?`<div style="font-size:12px;color:var(--ink3);margin-top:6px;font-style:italic">${esc(g.why)}</div>`:''}
+      ${g.type==='number'&&!g.moneyGoalId?`<div style="display:flex;gap:6px;margin-top:10px"><input class="add-win-inp" id="gnum_${g.id}" type="number" inputmode="decimal" placeholder="Add an amount" style="padding:8px 12px;min-width:0"><button class="add-win-btn" onclick="addGoalAmount('${g.id}')">+ Add</button></div>`:''}
+    </div>`;
+  };
+  document.getElementById('viewBody').innerHTML=`
+    <div class="post">
+      <div class="post-header"><div class="post-avatar">◎</div><div><div class="post-title">Your goals</div><div class="post-sub">Set them your way. Your days fill in the progress.</div></div></div>
+      <div class="post-body">
+        ${goals.length?`<div style="display:flex;justify-content:space-between;align-items:baseline"><div style="font-size:14px;font-weight:700;color:var(--ink2)">This week</div><button class="todo-chip" onclick="switchTab('patterns',document.querySelector('.tab-btn[data-tab=patterns]'))">See your coach →</button></div>${rings}`
+          :`<div style="font-size:14px;color:var(--ink3);line-height:1.6">Pick what you're working toward in wellness, money, mindset, relationships, or an area of your own. Progress counts itself from what you already log, and the Patterns tab coaches you on it.</div>`}
+      </div>
+    </div>
+    <div class="post"><div class="post-body" style="padding-top:16px;display:flex;flex-direction:column;gap:12px">
+      ${goals.map(card).join('')}
+      ${goalEditId==='new'?goalFormHtml():`<button onclick="newGoal()" style="width:100%;padding:14px;font-family:inherit;font-size:14px;font-weight:700;color:var(--ink2);background:#fff;border:1.5px dashed var(--purple-mid);border-radius:14px;cursor:pointer">+ Add ${goals.length?'another':'your first'} goal</button>`}
+      ${goals.length?`<div style="font-size:12px;color:var(--ink3);line-height:1.5">Tip: tag a to-do to a goal on the To do tab. When you check it off (there or in Top 3), it counts.</div>`:''}
+    </div></div>`;
+}
+function setTodoGoal(id,goalId){updateTodo(id,{goalId});renderTodo();}
+
+// ═══════════════ PATTERNS — a live coach, recalculated every time you open it ═══════════════
+const COACH_QUESTIONS=[
+  "What would change if taking care of yourself counted as part of the work?",
+  "Where did your old pattern show up this week, and where did you choose differently?",
+  "What is one thing you keep doing that no longer serves the person you're becoming?",
+  "If you trusted what your days are showing you, what would you do next?",
+  "What are you making harder than it needs to be?",
+  "What would you do this week if you already knew you could handle it?",
+  "Which small promise to yourself would make the biggest difference if you kept it?"
+];
+function timeAgo(ts){const m=Math.round((Date.now()-ts)/60000);if(m<1)return 'Just now';if(m<60)return m+' min ago';const h=Math.round(m/60);if(h<24)return h+(h===1?' hour ago':' hours ago');const d=Math.round(h/24);return d===1?'Yesterday':d+' days ago';}
+function energyDiff(predicate,days){const eb=energyByDate();const a=[],b=[];days.forEach(d=>{if(eb[d]==null)return;(predicate(d)?a:b).push(eb[d]);});return a.length>=2&&b.length>=2?{withV:patternAvg(a),without:patternAvg(b),diff:patternAvg(a)-patternAvg(b)}:null;}
+function goalsUsing(src){return lifeGoals().filter(g=>g.type==='habit'&&(g.sources||[]).includes(src));}
+function coachEvents(){
+  const ev=[];const days28=new Set(patternLastNDates(28));
+  const moveE=energyDiff(movedOn,patternLastNDates(28));
+  (DB.exercise||[]).slice(0,5).forEach(e=>{const ts=Number(e.id);if(!ts||!days28.has(e.date))return;
+    const g=goalsUsing('exercise')[0];const p=g&&goalProgress(g);
+    let msg=g?`Workout logged. That's ${p.short} for “${g.name}”.`:'Workout logged. Your body thanks you.';
+    if(p&&p.met)msg+=' Goal met for the week. That\'s proof you can.';
+    else if(moveE&&moveE.diff>=0.8)msg+=` Your energy runs about ${moveE.diff.toFixed(1)} points higher on days you move.`;
+    ev.push({ts,src:'Exercise',msg});});
+  (DB.todos||[]).filter(t=>t.done&&t.doneAt&&Date.now()-t.doneAt<28*864e5).sort((a,b)=>b.doneAt-a.doneAt).slice(0,4).forEach(t=>{
+    const g=t.goalId&&lifeGoals().find(x=>x.id===t.goalId);let msg;
+    if(g){const p=goalProgress(g);msg=`“${t.text}” done. That moves “${g.name}” forward${g.type==='habit'?` (${p.short})`:''}.`;}
+    else if(t.category==='family')msg=`You made time for family: “${t.text}”. That's the stuff that refuels you.`;
+    else if(t.category==='personal')msg=`You did something for you: “${t.text}”. That counts as much as the work.`;
+    else if(t.priority==='urgent')msg=`Urgent item cleared: “${t.text}”. Now protect one thing that's just for you.`;
+    else msg=`Checked off “${t.text}”. Done is a feeling worth noticing.`;
+    ev.push({ts:t.doneAt,src:'To do',msg});});
+  (DB.emotional||[]).slice(0,4).forEach(e=>{const ts=Number(e.id);const v=Number(e.energy);if(!ts||!days28.has(e.date)||!(v>0||e.mood))return;
+    let msg;
+    if(v>=7)msg=`Energy at ${v}${e.mood?' and feeling '+e.mood.toLowerCase():''}. Notice what went right today so you can repeat it.`;
+    else if(v>0&&v<=4)msg=`Energy at ${v}. Be gentle with yourself. One small thing is enough today${moveE&&moveE.diff>=0.8?', and a short walk usually lifts you':''}.`;
+    else msg=`Check-in saved${e.mood?': '+e.mood.toLowerCase():''}${v?', energy '+v:''}. Awareness is the first step.`;
+    ev.push({ts,src:'Emotions',msg});});
+  Object.entries(DB.nightlyReflections||{}).forEach(([d,r])=>{if(!r||!r.savedAt||!days28.has(d))return;
+    const eb=energyByDate();const next=eb[dateAddDays(d,1)];
+    ev.push({ts:r.savedAt,src:'Night reflection',msg:next!=null?`You reflected, then woke up with energy at ${next}. Writing it down helps you reset.`:'You reflected and released the day. That\'s how you start tomorrow lighter.'});});
+  (DB.relCheckinLog||[]).forEach(c=>{const ts=Number(c.id);if(!ts||!days28.has(c.date))return;
+    const g=goalsUsing('checkins')[0];
+    ev.push({ts,src:'Relationships',msg:`You checked in with ${c.name}.${g?` That counts toward “${g.name}” (${goalProgress(g).short}).`:' Connection is never wasted.'}`});});
+  return ev.sort((a,b)=>b.ts-a.ts);
+}
+function detectLoop(){
+  const d14=patternLastNDates(14),d7=d14.slice(0,7);const todos=DB.todos||[];
+  const doneIn=(days,pred)=>todos.filter(t=>{const d=doneDate(t);return d&&days.includes(d)&&pred(t);});
+  const work=doneIn(d14,t=>t.category==='work').length;
+  const care=doneIn(d14,t=>t.category==='family'||t.category==='personal').length;
+  const heavyNoMove=d14.filter(d=>doneIn([d],t=>t.category==='work').length>=2&&!movedOn(d)).length;
+  if(work>=4&&care*2<work){
+    const ev=[`${work} work to-dos done vs ${care} for you or family`];
+    if(heavyNoMove)ev.push(`${heavyNoMove} heavy work day${heavyNoMove>1?'s':''} with no movement`);
+    const e=energyDiff(d=>doneIn([d],t=>t.category==='work').length>=2,d14);if(e&&e.diff<=-0.8)ev.push(`Energy ${Math.abs(e.diff).toFixed(1)} lower on heavy work days`);
+    return {title:'When work feels urgent, the things that refuel you are the first to go.',body:'It\'s a responsibility loop: everyone else\'s urgent first, yours later. Seeing it is the first step to choosing differently.',evidence:ev,
+      exp:{kind:'careFirst',title:'Put one thing for you or your family in your Top 3 before any work task.',body:`Things in your Top 3 actually get done. Small, every morning. That's the whole experiment.`}};
+  }
+  const moveE=energyDiff(movedOn,d14);const moves7=d7.filter(movedOn).length;
+  if(moveE&&moveE.diff>=1&&moves7<=3){
+    return {title:'On the days you need energy most, you skip what gives it to you.',body:`Your energy averages ${moveE.withV.toFixed(1)} on days you move and ${moveE.without.toFixed(1)} when you don't. Yet you moved ${moves7} of the last 7 days.`,evidence:[`${moves7} of 7 days moved`,`+${moveE.diff.toFixed(1)} energy when you move`],
+      exp:{kind:'move',title:'Move for 10 minutes before your first task, 4 days this week.',body:'Not a workout plan. Just 10 minutes, early, before the day decides for you.'}};
+  }
+  const ws=weekStartKey();
+  for(const g of lifeGoals()){
+    if(g.type!=='habit')continue;const days=goalActivityDays(g);const target=Math.max(1,Number(g.target)||1);
+    const w1=weekDates(dateAddDays(ws,-7)).filter(d=>days.has(d)).length,w2=weekDates(dateAddDays(ws,-14)).filter(d=>days.has(d)).length;
+    if(w1<target&&w2<target&&(g.createdAt||0)<Date.now()-10*864e5){
+      return {title:`“${g.name}” keeps sliding to the bottom of the list.`,body:`Two weeks in a row it fell short (${w2} then ${w1} of ${target}). It's not about willpower. It needs a place in your day.`,evidence:[`${w2} → ${w1} of ${target}`],
+        exp:{kind:'goalTop3',goalId:g.id,title:`Put one small step toward “${g.name}” in your Top 3 every morning.`,body:'Tag the to-do to this goal so it counts the moment you check it off.'}};
+    }
+  }
+  const refl=DB.nightlyReflections||{};const eb=energyByDate();
+  const after=[],noAfter=[];d14.forEach(d=>{const n=eb[dateAddDays(d,1)];if(n==null)return;(refl[d]?after:noAfter).push(n);});
+  const r7=d7.filter(d=>refl[d]).length;
+  if(after.length>=2&&noAfter.length>=2&&patternAvg(after)-patternAvg(noAfter)>=1&&r7<4){
+    return {title:'You wake up steadier after you write, but you rarely write.',body:`Mornings after a nightly reflection, your energy averages ${patternAvg(after).toFixed(1)} vs ${patternAvg(noAfter).toFixed(1)}.`,evidence:[`${r7} of 7 nights reflected`],
+      exp:{kind:'reflect',title:'Write your nightly 1 thing, 5 nights this week.',body:'Three short questions on the Night tab. Two minutes before bed.'}};
+  }
+  return null;
+}
+function experimentMet(x,d){
+  if(x.kind==='careFirst')return (DB.todos||[]).some(t=>doneDate(t)===d&&(t.category==='family'||t.category==='personal'));
+  if(x.kind==='move')return movedOn(d);
+  if(x.kind==='reflect')return !!(DB.nightlyReflections||{})[d];
+  if(x.kind==='goalTop3'){const g=lifeGoals().find(y=>y.id===x.goalId);return g?goalActivityDays(g).has(d):false;}
+  return false;
+}
+function startExperiment(){
+  const loop=detectLoop();if(!loop)return;
+  saveDB('coachExperiment',{...loop.exp,start:today(),status:'active',startedAt:Date.now()});
+  showToast('Experiment started ✦ I\'ll watch how it goes');renderPatterns();
+}
+function endExperiment(keep){
+  const x=DB.coachExperiment;if(!x)return;
+  saveDB('coachExperiment',{...x,status:keep?'kept':'dropped',endedAt:Date.now()});
+  if(keep)burstConfetti();showToast(keep?'Kept. This is who you are now ✦':'Noted. We\'ll try something else');renderPatterns();
+}
+function saveCoachAnswer(){
+  const e=document.getElementById('coachAnswer');const text=((e&&e.value)||'').trim();if(!text)return;
+  const q=(document.getElementById('coachQ')||{}).textContent||'';
+  if(!DB.journal)DB.journal=[];DB.journal.unshift({id:Date.now().toString(),date:today(),text:(q?q+'\n\n':'')+text});saveDB('journal',DB.journal);
+  e.value='';showToast('Saved to your Journal ✦');
+}
+function renderPatterns(){
+  const goals=lifeGoals();const events=coachEvents();const loop=detectLoop();
+  const { observations, activeDays } = computePatterns();
+  const d7=patternLastNDates(7);const moves7=d7.filter(movedOn).length;
+  const progs=goals.map(g=>({g,p:goalProgress(g)}));
+  const metGoals=progs.filter(x=>x.p.met);
+  const eb=energyByDate();const e7=d7.filter(d=>eb[d]!=null).map(d=>eb[d]);
+  // Note
+  const wins=[];
+  if(moves7)wins.push(`you moved ${moves7} time${moves7>1?'s':''}`);
+  metGoals.slice(0,2).forEach(x=>wins.push(`you hit “${x.g.name}”`));
+  const careDone=(DB.todos||[]).filter(t=>d7.includes(doneDate(t))&&(t.category==='family'||t.category==='personal')).length;
+  if(careDone)wins.push(`you made time for ${careDone} personal or family thing${careDone>1?'s':''}`);
+  if(e7.length>=2)wins.push(`your energy is averaging ${patternAvg(e7).toFixed(1)}`);
+  const headline=metGoals.length?'You kept your word to yourself this week.':activeDays>=5?'You keep showing up, even on the busy days.':activeDays>=2?'Small steps still count. Here\'s what I see.':'Let\'s get to know your patterns.';
+  let note=wins.length?`In the last 7 days ${wins.slice(0,3).join(', ').replace(/, ([^,]*)$/,' and $1')}. `:'';
+  if(loop)note+='There\'s one loop I want to show you below. No judgment, just noticing.';
+  else if(activeDays>=3)note+='No loop is pulling hard right now. Keep doing what\'s working.';
+  else note+='Log a few days (mood, movement, your to-dos) and I\'ll start reflecting your patterns back to you.';
+  const last=events[0];
+  const S='margin-top:8px;background:#fff;border-top:1px solid var(--border);border-bottom:1px solid var(--border);padding:18px';
+  const K=(c,t)=>`<div style="font-size:10px;font-weight:800;letter-spacing:.1em;color:${c}">${t}</div>`;
+  let html=`<section style="background:var(--purple);color:#fff;padding:22px 18px 20px">
+    <div style="display:flex;align-items:center;gap:10px">
+      <div style="width:40px;height:40px;border-radius:50%;background:var(--yellow);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--purple);font-size:18px">✺</div>
+      <div><div style="font-size:10px;font-weight:800;letter-spacing:.1em;color:var(--yellow)">YOUR COACH · LIVE</div>
+      <div style="font-size:12px;color:#d9d6e6;margin-top:2px">${last?`Updated ${timeAgo(last.ts).toLowerCase()}, after your ${last.src.toLowerCase()} entry`:'Updates every time you log something'}</div></div>
+    </div>
+    <div style="margin:16px 0 0;font-family:var(--display);font-size:25px;font-weight:600;line-height:1.25">${esc(headline)}</div>
+    <p style="margin:12px 0 0;font-size:15px;line-height:1.6;color:#f3f2f9">${esc(note.charAt(0).toUpperCase()+note.slice(1))}</p>
+  </section>`;
+  if(events.length){
+    html+=`<section style="${S}"><div style="display:flex;align-items:center;gap:8px"><span style="width:8px;height:8px;border-radius:50%;background:#22a35a"></span><div style="font-size:16px;font-weight:600;color:var(--ink2)">Just noticed</div></div>
+      <div style="font-size:12px;color:var(--ink3);margin:2px 0 12px">Your coach responds each time you log something</div>
+      <div style="display:flex;flex-direction:column;gap:10px">${events.slice(0,3).map(e=>`<div style="background:var(--purple-bg);border-radius:12px;padding:12px 14px"><div style="font-size:11px;font-weight:700;color:var(--ink3)">${timeAgo(e.ts)} · ${esc(e.src)}</div><div style="font-size:14px;line-height:1.5;margin-top:4px;color:var(--ink2)">${esc(e.msg)}</div></div>`).join('')}</div></section>`;
+  }
+  if(loop){
+    const x=DB.coachExperiment;const running=x&&x.status==='active'&&x.kind===loop.exp.kind&&(x.goalId||'')===(loop.exp.goalId||'');
+    if(running)loop.hideRewire=true;
+    html+=`<section style="${S}">${K('#a3215c','RECOGNIZE · THE LOOP I\'M NOTICING')}
+      <div style="margin:8px 0 0;font-size:18px;font-weight:700;line-height:1.35;color:var(--ink2)">${esc(loop.title)}</div>
+      <p style="margin:8px 0 12px;font-size:14px;line-height:1.6;color:var(--ink3)">${esc(loop.body)}</p>
+      <div style="display:flex;flex-wrap:wrap;gap:6px">${loop.evidence.map(v=>`<span style="font-size:12px;font-weight:600;background:var(--purple-bg);color:var(--ink2);border-radius:99px;padding:6px 10px">${esc(v)}</span>`).join('')}</div></section>
+    ${loop.hideRewire?'':`<section style="${S}">${K('#9a4a12','REWIRE · TRY THIS')}
+      <div style="margin:8px 0 0;font-size:18px;font-weight:700;line-height:1.35;color:var(--ink2)">${esc(loop.exp.title)}</div>
+      <p style="margin:8px 0 14px;font-size:14px;line-height:1.6;color:var(--ink3)">${esc(loop.exp.body)}</p>
+      ${running?`<div style="text-align:center;font-size:14px;font-weight:700;color:var(--ink2);background:var(--purple-bg);border-radius:14px;padding:14px">Experiment running · since ${fmtShort(x.start)}</div>`
+        :`<button class="primary-btn" onclick="startExperiment()">Start this experiment</button>`}</section>`}`;
+  }
+  const x=DB.coachExperiment;
+  if(x&&x.status==='active'){
+    const days=[];for(let d=x.start;d<=today()&&days.length<14;d=dateAddDays(d,1))days.push(d);
+    const met=days.filter(d=>experimentMet(x,d)).length;
+    const e=energyDiff(d=>experimentMet(x,d),days);
+    html+=`<section style="${S}">${K('#22764c',days.length<2?'REWIRE · YOUR EXPERIMENT, DAY 1':'RECREATE · YOUR EXPERIMENT')}
+      <div style="margin:8px 0 12px;font-size:18px;font-weight:700;line-height:1.35;color:var(--ink2)">${esc(x.title)}</div>
+      <div style="display:flex;gap:10px">
+        <div style="flex:1;background:#e6f5ec;border-radius:12px;padding:12px;text-align:center"><div style="font-size:22px;font-weight:800;color:var(--ink2)">${met} of ${days.length}</div><div style="font-size:12px;color:#22764c;font-weight:600;margin-top:2px">day${days.length>1?'s':''} you did it</div></div>
+        ${e?`<div style="flex:1;background:#e6f5ec;border-radius:12px;padding:12px;text-align:center"><div style="font-size:22px;font-weight:800;color:var(--ink2)">${e.withV.toFixed(1)} vs ${e.without.toFixed(1)}</div><div style="font-size:12px;color:#22764c;font-weight:600;margin-top:2px">energy with vs. without</div></div>`:''}
+      </div>
+      <p style="margin:12px 0 0;font-size:14px;line-height:1.6;color:var(--ink2)">${days.length<3?'Early days. I\'ll keep watching and report back as you log.':e&&e.diff>=0.8?'That\'s your proof. You don\'t need more discipline, you need this. Keep it?':met>=Math.ceil(days.length/2)?'You\'re doing it. How does it feel? Keep it?':'It\'s not sticking yet, and that\'s information too. Keep trying, or let it go?'}</p>
+      <div style="display:flex;gap:8px;margin-top:12px">
+        <button onclick="endExperiment(true)" style="flex:1;padding:12px;font-family:inherit;font-size:14px;font-weight:700;background:var(--purple);color:#fff;border:none;border-radius:12px;cursor:pointer">Make it a habit</button>
+        <button onclick="endExperiment(false)" style="flex:1;padding:12px;font-family:inherit;font-size:14px;font-weight:700;background:#fff;color:var(--ink2);border:1.5px solid var(--border2);border-radius:12px;cursor:pointer">Not for me</button>
+      </div></section>`;
+  }
+  if(progs.length){
+    const line=({g,p})=>{let m;
+      if(g.type==='habit')m=p.met?'Done for the week. That\'s your proof you can.':p.onTrack?`${p.target-p.count} more to go, ${p.daysLeft} day${p.daysLeft===1?'':'s'} left. Decide now when.`:'This one needs protecting, not more pressure. Put one step in your Top 3.';
+      else if(g.type==='feeling')m=p.avg==null?'Log your energy on the Emotions tab so I can track this.':p.prev!=null&&p.avg-p.prev>=0.5?`Up from ${p.prev.toFixed(1)} last week. Something is working.`:p.prev!=null&&p.prev-p.avg>=0.5?`Down from ${p.prev.toFixed(1)} last week. What's been draining you?`:'Steady. Notice what keeps you here.';
+      else m=p.met?'You reached it. Time to celebrate, then set the next one.':p.pct>=50?`${p.pct}% there. Keep going.`:`${p.pct}% there. Every amount counts.`;
+      return `<div style="border-left:4px solid ${areaOf(g).c};padding:2px 0 2px 12px"><div style="font-size:13px;font-weight:700;color:var(--ink2)">${esc(g.name)} · ${esc(p.short)}</div><div style="font-size:14px;line-height:1.5;color:var(--ink3);margin-top:2px">${esc(m)}</div></div>`;};
+    html+=`<section style="${S}"><div style="font-size:16px;font-weight:600;color:var(--ink2);margin-bottom:12px">Your goals, in my words</div><div style="display:flex;flex-direction:column;gap:12px">${progs.map(line).join('')}</div></section>`;
+  } else {
+    html+=`<section style="${S}"><div style="font-size:16px;font-weight:600;color:var(--ink2)">Set a goal so I can coach you on it</div><p style="margin:6px 0 12px;font-size:14px;color:var(--ink3);line-height:1.6">Tell me what you're working toward and I'll connect everything you log to it.</p><button class="primary-btn" onclick="switchTab('goals',document.querySelector('.tab-btn[data-tab=goals]'))">Go to Goals</button></section>`;
+  }
+  if(observations.length){
+    html+=`<section style="${S}"><div style="font-size:16px;font-weight:600;color:var(--ink2);margin-bottom:12px">More I'm noticing</div><div style="display:flex;flex-direction:column;gap:10px">${observations.map(o=>`<div style="background:var(--bg);border-radius:12px;padding:12px 14px"><div style="font-size:14px;line-height:1.55;color:var(--ink2)">${o.text}</div><div style="font-size:12px;line-height:1.5;color:var(--ink3);margin-top:4px">${esc(o.detail)}</div></div>`).join('')}</div></section>`;
+  }
+  const doy=Math.floor((Date.now()-new Date(new Date().getFullYear(),0,0))/864e5);
+  const q=COACH_QUESTIONS[doy%COACH_QUESTIONS.length];
+  html+=`<section style="margin-top:8px;background:#fff6d6;border-top:1px solid var(--border);border-bottom:1px solid var(--border);padding:18px">${K('#7a5a00','A QUESTION TO SIT WITH')}
+    <div id="coachQ" style="margin:8px 0 12px;font-family:var(--display);font-size:20px;font-weight:500;line-height:1.4;color:var(--ink2)">${esc(q)}</div>
+    <textarea class="ta" id="coachAnswer" rows="2" placeholder="Write as much or as little as you like…" aria-label="Your answer"></textarea>
+    <button class="primary-btn" style="margin-top:10px" onclick="saveCoachAnswer()">Save to Journal</button>
+  </section>
+  <div style="padding:14px 18px 28px;font-size:12px;color:var(--ink3);text-align:center;line-height:1.5">Everything here updates every time you log something.</div>`;
+  document.getElementById('viewBody').innerHTML=html;
   window.scrollTo(0,0);
 }
 
