@@ -73,8 +73,12 @@ html,body{height:100%;background:var(--bg);color:var(--ink);font-family:'Inter',
 .todo-row.done{background:var(--bg)!important;opacity:.85}
 .todo-row.done .win-circle{background:var(--yellow);border-color:var(--yellow);color:var(--purple)}
 .todo-row{align-items:flex-start;border-left:4px solid transparent}
-.todo-row.pri-urgent{border-left-color:var(--pink);background:#fdeef5}
-.todo-row.pri-important{border-left-color:var(--orange);background:#fef3ea}
+.todo-row.pri-urgent{border-left:6px solid var(--pink)}
+.todo-row.pri-important{border-left:6px solid var(--orange)}
+.todo-row.cat-work{background:#e1defa}
+.todo-row.cat-personal{background:#fff1c2}
+.todo-chip.work{background:var(--purple);border-color:var(--purple);color:#fff}
+.todo-chip.personal{background:#fff;border-color:#e8b20f;color:#8a6500}
 .todo-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .todo-chip{font-family:inherit;font-size:11px;font-weight:700;padding:5px 10px;border-radius:99px;border:1.5px solid var(--border2);background:var(--white);color:var(--ink3);cursor:pointer;touch-action:manipulation;white-space:nowrap}
 .todo-chip.urgent{background:var(--pink);border-color:var(--pink);color:#fff}
@@ -931,10 +935,13 @@ function renderTodo(){
   const row=(t)=>{
     const editing=todoEditingId===t.id;
     const pri=t.done?'':(t.priority||'');
+    const cat=t.done?'':(t.category||'');
+    const catLabel=cat==='work'?'💼 Work':cat==='personal'?'🏡 Personal':'◇ Work / Personal';
     const inTop=!t.done&&todoInTop3(t);
     const priLabel=pri==='urgent'?'● Urgent':pri==='important'?'● Important':'○ Priority';
     const chips=t.done?'':`<div class="todo-chips">
         <button class="todo-chip ${pri}" onclick="event.stopPropagation();cycleTodoPriority('${t.id}')">${priLabel}</button>
+        <button class="todo-chip ${cat}" onclick="event.stopPropagation();cycleTodoCategory('${t.id}')">${catLabel}</button>
         <button class="todo-chip${inTop?' top3-on':''}" onclick="event.stopPropagation();toggleTodoTop3('${t.id}')">${inTop?'★ In Top 3':'→ Top 3'}</button>
         <button class="todo-chip" onclick="event.stopPropagation();startEditTodo('${t.id}')">✎ Edit</button>
       </div>`;
@@ -942,7 +949,7 @@ function renderTodo(){
       ?`<div style="flex:1;min-width:0"><input class="todo-edit-inp" id="todoEditInp" value="${esc(t.text).replace(/"/g,'&quot;')}" onkeydown="if(event.key==='Enter')saveEditTodo('${t.id}');if(event.key==='Escape')cancelEditTodo()">
           <div class="todo-chips"><button class="todo-chip top3-on" onclick="saveEditTodo('${t.id}')">Save</button><button class="todo-chip" onclick="cancelEditTodo()">Cancel</button></div></div>`
       :`<div style="flex:1;min-width:0"><div class="win-text" style="overflow-wrap:anywhere;cursor:pointer" onclick="toggleTodo('${t.id}')">${esc(t.text)}</div>${chips}</div>`;
-    return `<div class="win-row todo-row${t.done?' done':''}${pri?' pri-'+pri:''}" data-id="${t.id}" style="cursor:default">
+    return `<div class="win-row todo-row${t.done?' done':''}${pri?' pri-'+pri:''}${cat?' cat-'+cat:''}" data-id="${t.id}" style="cursor:default">
       ${t.done||editing?'':`<div class="todo-handle" onpointerdown="todoDragStart(event)" title="Drag to move">⋮⋮</div>`}
       <div class="win-circle" onclick="toggleTodo('${t.id}')" style="cursor:pointer;margin-top:1px">${t.done?'✓':''}</div>
       ${body}
@@ -958,7 +965,7 @@ function renderTodo(){
           <button class="add-win-btn" onclick="addTodo()">+</button>
         </div>
         ${open.length?`<div class="todo-count">${open.length} to go</div>
-          <div class="todo-legend"><span><i style="background:var(--pink)"></i>Urgent</span><span><i style="background:var(--orange)"></i>Important</span><span>Drag ⋮⋮ to reorder · Tap → Top 3 to add to today</span></div>
+          <div class="todo-legend"><span><i style="background:var(--pink)"></i>Urgent</span><span><i style="background:var(--orange)"></i>Important</span><span><i style="background:#e1defa;border:1px solid var(--purple)"></i>Work</span><span><i style="background:#fff1c2;border:1px solid #e8b20f"></i>Personal</span><span>Drag ⋮⋮ to reorder · Tap → Top 3 to add to today</span></div>
           <div class="wins-list" id="todoOpenList">${open.map(row).join('')}</div>`
           :`<div style="font-size:13px;color:var(--ink4);font-style:italic;padding:8px 0">${done.length?'All clear. Nice work ✦':'Nothing here yet. Add your first to-do above.'}</div>`}
         ${done.length?`<div style="margin-top:14px;border-top:1px solid var(--border);padding-top:8px">
@@ -1041,6 +1048,11 @@ function cycleTodoPriority(id){
   const t=(DB.todos||[]).find(x=>x.id===id);if(!t)return;
   const next=!t.priority?'urgent':t.priority==='urgent'?'important':'';
   updateTodo(id,{priority:next});renderTodo();
+}
+function cycleTodoCategory(id){
+  const t=(DB.todos||[]).find(x=>x.id===id);if(!t)return;
+  const next=!t.category?'work':t.category==='work'?'personal':'';
+  updateTodo(id,{category:next});renderTodo();
 }
 function setTop3(list){
   actions=[...list,'','',''].slice(0,3);
