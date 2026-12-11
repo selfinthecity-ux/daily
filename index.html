@@ -87,6 +87,9 @@ html,body{height:100%;background:var(--bg);color:var(--ink);font-family:'Inter',
 .action-check{cursor:pointer;touch-action:manipulation;width:26px;height:26px}
 .action-done .action-check{background:var(--yellow);border-color:var(--yellow);color:var(--purple)}
 .action-done .action-inp{text-decoration:line-through;color:var(--ink4)}
+.todo-handle{flex-shrink:0;width:22px;margin:1px -4px 0 -6px;color:var(--ink4);font-size:15px;letter-spacing:-3px;line-height:22px;text-align:center;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.todo-row.dragging{box-shadow:0 10px 28px rgba(39,34,100,.22);opacity:.97;cursor:grabbing!important}
+.todo-ph{border:2px dashed var(--border2);border-radius:12px;background:transparent}
 .todo-count{font-size:12px;font-weight:600;color:var(--ink3);margin:2px 0 10px}
 .todo-done-toggle{width:100%;display:flex;justify-content:space-between;align-items:center;background:none;border:none;padding:6px 2px;font-family:inherit;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);cursor:pointer}
 .add-win-row{display:flex;gap:8px;margin-top:4px}
@@ -922,7 +925,8 @@ const TODO_PRI_ORDER={urgent:0,important:1};
 function todoInTop3(t){const x=(t.text||'').trim();return !!x&&actions.some(a=>(a||'').trim()===x);}
 function renderTodo(){
   const all=DB.todos||[];
-  const open=all.filter(t=>!t.done).sort((a,b)=>{const pa=TODO_PRI_ORDER[a.priority]??2,pb=TODO_PRI_ORDER[b.priority]??2;return pa!==pb?pa-pb:(b.createdAt||0)-(a.createdAt||0);});
+  ensureTodoOrder();
+  const open=(DB.todos||[]).filter(t=>!t.done).sort((a,b)=>(a.order??0)-(b.order??0));
   const done=all.filter(t=>t.done).sort((a,b)=>(b.doneAt||0)-(a.doneAt||0));
   const row=(t)=>{
     const editing=todoEditingId===t.id;
@@ -938,7 +942,8 @@ function renderTodo(){
       ?`<div style="flex:1;min-width:0"><input class="todo-edit-inp" id="todoEditInp" value="${esc(t.text).replace(/"/g,'&quot;')}" onkeydown="if(event.key==='Enter')saveEditTodo('${t.id}');if(event.key==='Escape')cancelEditTodo()">
           <div class="todo-chips"><button class="todo-chip top3-on" onclick="saveEditTodo('${t.id}')">Save</button><button class="todo-chip" onclick="cancelEditTodo()">Cancel</button></div></div>`
       :`<div style="flex:1;min-width:0"><div class="win-text" style="overflow-wrap:anywhere;cursor:pointer" onclick="toggleTodo('${t.id}')">${esc(t.text)}</div>${chips}</div>`;
-    return `<div class="win-row todo-row${t.done?' done':''}${pri?' pri-'+pri:''}" style="cursor:default">
+    return `<div class="win-row todo-row${t.done?' done':''}${pri?' pri-'+pri:''}" data-id="${t.id}" style="cursor:default">
+      ${t.done||editing?'':`<div class="todo-handle" onpointerdown="todoDragStart(event)" title="Drag to move">⋮⋮</div>`}
       <div class="win-circle" onclick="toggleTodo('${t.id}')" style="cursor:pointer;margin-top:1px">${t.done?'✓':''}</div>
       ${body}
       <button onclick="deleteTodo('${t.id}')" style="background:none;border:none;color:var(--ink4);cursor:pointer;font-size:16px;padding:0 6px;touch-action:manipulation;flex-shrink:0" title="Remove">×</button>
@@ -953,8 +958,8 @@ function renderTodo(){
           <button class="add-win-btn" onclick="addTodo()">+</button>
         </div>
         ${open.length?`<div class="todo-count">${open.length} to go</div>
-          <div class="todo-legend"><span><i style="background:var(--pink)"></i>Urgent</span><span><i style="background:var(--orange)"></i>Important</span><span>Tap → Top 3 to add it to today's Top 3 actions</span></div>
-          <div class="wins-list">${open.map(row).join('')}</div>`
+          <div class="todo-legend"><span><i style="background:var(--pink)"></i>Urgent</span><span><i style="background:var(--orange)"></i>Important</span><span>Drag ⋮⋮ to reorder · Tap → Top 3 to add to today</span></div>
+          <div class="wins-list" id="todoOpenList">${open.map(row).join('')}</div>`
           :`<div style="font-size:13px;color:var(--ink4);font-style:italic;padding:8px 0">${done.length?'All clear. Nice work ✦':'Nothing here yet. Add your first to-do above.'}</div>`}
         ${done.length?`<div style="margin-top:14px;border-top:1px solid var(--border);padding-top:8px">
           <button class="todo-done-toggle" onclick="todoShowDone=!todoShowDone;renderTodo()"><span>Done (${done.length})</span><span>${todoShowDone?'Hide ▲':'Show ▼'}</span></button>
@@ -965,10 +970,59 @@ function renderTodo(){
     </div>`;
   if(todoEditingId){const e=document.getElementById('todoEditInp');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length);}}
 }
+// Give every open to-do a position once (first time: urgent, then important, then newest)
+function ensureTodoOrder(){
+  const open=(DB.todos||[]).filter(t=>!t.done);
+  if(!open.some(t=>t.order==null))return;
+  const sorted=open.slice().sort((a,b)=>{
+    if(a.order!=null&&b.order!=null)return a.order-b.order;
+    const pa=TODO_PRI_ORDER[a.priority]??2,pb=TODO_PRI_ORDER[b.priority]??2;
+    return pa!==pb?pa-pb:(b.createdAt||0)-(a.createdAt||0);});
+  const pos={};sorted.forEach((t,i)=>pos[t.id]=i);const now=Date.now();
+  DB.todos=(DB.todos||[]).map(t=>t.id in pos&&t.order!==pos[t.id]?{...t,order:pos[t.id],u:now}:t);
+  saveDB('todos',DB.todos);
+}
+function todoDragStart(e){
+  if(e.button!=null&&e.button!==0)return;
+  e.preventDefault();
+  const row=e.target.closest('.todo-row');const list=document.getElementById('todoOpenList');if(!row||!list)return;
+  const feed=document.querySelector('.feed');
+  const rect=row.getBoundingClientRect();const offY=e.clientY-rect.top;
+  const ph=document.createElement('div');ph.className='todo-ph';ph.style.height=rect.height+'px';
+  list.insertBefore(ph,row.nextSibling);
+  row.classList.add('dragging');
+  Object.assign(row.style,{position:'fixed',left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',zIndex:60});
+  let lastY=e.clientY,scrollTimer=null;
+  const place=()=>{
+    row.style.top=(lastY-offY)+'px';
+    let before=null;
+    for(const s of list.querySelectorAll('.todo-row:not(.dragging)')){const r=s.getBoundingClientRect();if(lastY<r.top+r.height/2){before=s;break;}}
+    if(before!==ph.nextSibling||(before===null&&list.lastChild!==ph))list.insertBefore(ph,before);
+  };
+  const autoScroll=()=>{
+    if(!feed)return;const fr=feed.getBoundingClientRect();
+    const sp=lastY<fr.top+70?-10:lastY>fr.bottom-70?10:0;
+    if(sp){feed.scrollTop+=sp;place();}
+  };
+  scrollTimer=setInterval(autoScroll,16);
+  const move=ev=>{lastY=ev.clientY;place();};
+  const end=()=>{
+    clearInterval(scrollTimer);
+    window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',end);window.removeEventListener('pointercancel',end);
+    list.insertBefore(row,ph);ph.remove();
+    row.classList.remove('dragging');row.removeAttribute('style');row.style.cursor='default';
+    const ids=[...list.querySelectorAll('.todo-row')].map(r=>r.dataset.id);
+    const pos={};ids.forEach((id,i)=>pos[id]=i);const now=Date.now();
+    DB.todos=(DB.todos||[]).map(t=>t.id in pos&&t.order!==pos[t.id]?{...t,order:pos[t.id],u:now}:t);
+    saveDB('todos',DB.todos);renderTodo();
+  };
+  window.addEventListener('pointermove',move);window.addEventListener('pointerup',end);window.addEventListener('pointercancel',end);
+}
 function addTodo(){
   const inp=document.getElementById('todoInp');const text=(inp.value||'').trim();if(!text)return;
   const now=Date.now();
-  DB.todos=[{id:'t'+now.toString(36)+Math.random().toString(36).slice(2,6),text,done:false,createdAt:now,u:now},...(DB.todos||[])];
+  const minOrder=Math.min(0,...(DB.todos||[]).filter(t=>!t.done&&t.order!=null).map(t=>t.order));
+  DB.todos=[{id:'t'+now.toString(36)+Math.random().toString(36).slice(2,6),text,done:false,createdAt:now,u:now,order:minOrder-1},...(DB.todos||[])];
   saveDB('todos',DB.todos);renderTodo();
   const again=document.getElementById('todoInp');if(again)again.focus();
 }
