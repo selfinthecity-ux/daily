@@ -72,6 +72,21 @@ html,body{height:100%;background:var(--bg);color:var(--ink);font-family:'Inter',
 .todo-row.done .win-text{text-decoration:line-through;color:var(--ink4)}
 .todo-row.done{background:var(--bg)!important;opacity:.85}
 .todo-row.done .win-circle{background:var(--yellow);border-color:var(--yellow);color:var(--purple)}
+.todo-row{align-items:flex-start;border-left:4px solid transparent}
+.todo-row.pri-urgent{border-left-color:var(--pink);background:#fdeef5}
+.todo-row.pri-important{border-left-color:var(--orange);background:#fef3ea}
+.todo-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.todo-chip{font-family:inherit;font-size:11px;font-weight:700;padding:5px 10px;border-radius:99px;border:1.5px solid var(--border2);background:var(--white);color:var(--ink3);cursor:pointer;touch-action:manipulation;white-space:nowrap}
+.todo-chip.urgent{background:var(--pink);border-color:var(--pink);color:#fff}
+.todo-chip.important{background:var(--orange);border-color:var(--orange);color:var(--purple)}
+.todo-chip.top3-on{background:var(--yellow);border-color:var(--yellow);color:var(--purple)}
+.todo-edit-inp{width:100%;padding:8px 10px;font-size:14px;font-family:inherit;border:1.5px solid var(--purple-mid);border-radius:10px;background:var(--white);color:var(--ink);outline:none}
+.todo-legend{display:flex;gap:12px;font-size:11px;color:var(--ink3);margin:0 0 10px;flex-wrap:wrap}
+.todo-legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.app-toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:var(--purple);color:#fff;font-size:13px;font-weight:600;padding:11px 18px;border-radius:12px;z-index:999;max-width:90vw;text-align:center;box-shadow:0 6px 20px rgba(39,34,100,.25);transition:opacity .3s}
+.action-check{cursor:pointer;touch-action:manipulation;width:26px;height:26px}
+.action-done .action-check{background:var(--yellow);border-color:var(--yellow);color:var(--purple)}
+.action-done .action-inp{text-decoration:line-through;color:var(--ink4)}
 .todo-count{font-size:12px;font-weight:600;color:var(--ink3);margin:2px 0 10px}
 .todo-done-toggle{width:100%;display:flex;justify-content:space-between;align-items:center;background:none;border:none;padding:6px 2px;font-family:inherit;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);cursor:pointer}
 .add-win-row{display:flex;gap:8px;margin-top:4px}
@@ -652,6 +667,7 @@ async function refreshFromCloud(){
     checkedWins = new Set(DB.todayCheckedWins||[]);
     ensureBedWin();
     actions = (DB.todayActions||['','','']).concat(['','','']).slice(0,3);
+    actionsDone = (DB.todayActionsDone||[]).concat([false,false,false]).slice(0,3).map(Boolean);
     const a=document.activeElement;
     if(!(a && (a.tagName==='TEXTAREA'||a.tagName==='INPUT'))) renderTab();
   }catch(e){}
@@ -667,6 +683,7 @@ let DEFAULT_WINS=['Made my bed','Got dressed intentionally','Read / meditate','M
 let wins=[...DEFAULT_WINS];
 let checkedWins=new Set();
 let actions=['','',''];
+let actionsDone=[false,false,false];
 let currentQuote=null;
 
 function esc(s){return(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
@@ -711,6 +728,7 @@ async function loadDB(){
   checkedWins = new Set(DB.todayCheckedWins||[]);
   ensureBedWin();
   actions = (DB.todayActions||['','','']).concat(['','','']).slice(0,3);
+  actionsDone = (DB.todayActionsDone||[]).concat([false,false,false]).slice(0,3).map(Boolean);
   document.getElementById('headerDate').textContent = fmtFull(today());
   renderTab();
 }
@@ -735,10 +753,11 @@ function archiveDay(dateStr){
   }
   const winsChecked=(DB.todayCheckedWins||[]).map(i=>wins[i]).filter(Boolean);
   const actionList=(DB.todayActions||[]).filter(a=>a&&a.trim());
+  const actionsDoneList=(DB.todayActions||[]).map((a,i)=>a&&a.trim()?!!(DB.todayActionsDone||[])[i]:null).filter(x=>x!==null);
   const prev=(DB.dailySaved||{})[dateStr]||{};
   if(winsChecked.length||actionList.length||Object.keys(prev).length){
     if(!DB.dailySaved)DB.dailySaved={};
-    DB.dailySaved[dateStr]={...prev,wins:winsChecked.length?winsChecked:(prev.wins||[]),actions:actionList.length?actionList:(prev.actions||[]),archivedAt:Date.now()};
+    DB.dailySaved[dateStr]={...prev,wins:winsChecked.length?winsChecked:(prev.wins||[]),actions:actionList.length?actionList:(prev.actions||[]),actionsDone:actionList.length?actionsDoneList:(prev.actionsDone||[]),archivedAt:Date.now()};
     DB.dailySaved=keepRecent(DB.dailySaved);
   }
   if(DB.todayWorkoutType){if(!DB.workoutTypeHistory)DB.workoutTypeHistory={};DB.workoutTypeHistory[dateStr]=DB.todayWorkoutType;}
@@ -746,8 +765,8 @@ function archiveDay(dateStr){
 
 function resetDailyFields(t){
   DB.lastDate=t;
-  checkedWins=new Set(); actions=['','',''];
-  DB.todayCheckedWins=[]; DB.todayActions=['','',''];
+  checkedWins=new Set(); actions=['','','']; actionsDone=[false,false,false];
+  DB.todayCheckedWins=[]; DB.todayActions=['','','']; DB.todayActionsDone=[false,false,false];
   DB.todayMood=null; DB.todayEnergy=null; DB.todayWorkoutType='';
   if(DB.nourish){
     DB.nourish.glasses=0; DB.nourish.vitaminChecks={};
@@ -892,23 +911,39 @@ function renderDaily(){
       </div>
     </div>`;
   renderWins();
-  if(todaySaved.actions)actions=[...todaySaved.actions,'','',''].slice(0,3);
+  if(todaySaved.actions&&!(DB.todayActions||[]).some(a=>a&&a.trim()))actions=[...todaySaved.actions,'','',''].slice(0,3);
   renderActions();
 }
 
 // ═══════════════ TO DO — stays until checked off ═══════════════
 let todoShowDone=false;
+let todoEditingId=null;
+const TODO_PRI_ORDER={urgent:0,important:1};
+function todoInTop3(t){const x=(t.text||'').trim();return !!x&&actions.some(a=>(a||'').trim()===x);}
 function renderTodo(){
   const all=DB.todos||[];
-  const open=all.filter(t=>!t.done);
+  const open=all.filter(t=>!t.done).sort((a,b)=>{const pa=TODO_PRI_ORDER[a.priority]??2,pb=TODO_PRI_ORDER[b.priority]??2;return pa!==pb?pa-pb:(b.createdAt||0)-(a.createdAt||0);});
   const done=all.filter(t=>t.done).sort((a,b)=>(b.doneAt||0)-(a.doneAt||0));
-  const row=(t)=>`<div class="win-row todo-row${t.done?' done':''}">
-      <div onclick="toggleTodo('${t.id}')" style="display:flex;align-items:center;gap:12px;flex:1;cursor:pointer;min-width:0">
-        <div class="win-circle">${t.done?'✓':''}</div>
-        <div class="win-text" style="overflow-wrap:anywhere">${esc(t.text)}</div>
-      </div>
-      <button onclick="deleteTodo('${t.id}')" style="background:none;border:none;color:var(--ink4);cursor:pointer;font-size:16px;padding:4px 6px;touch-action:manipulation;flex-shrink:0" title="Remove">×</button>
+  const row=(t)=>{
+    const editing=todoEditingId===t.id;
+    const pri=t.done?'':(t.priority||'');
+    const inTop=!t.done&&todoInTop3(t);
+    const priLabel=pri==='urgent'?'● Urgent':pri==='important'?'● Important':'○ Priority';
+    const chips=t.done?'':`<div class="todo-chips">
+        <button class="todo-chip ${pri}" onclick="event.stopPropagation();cycleTodoPriority('${t.id}')">${priLabel}</button>
+        <button class="todo-chip${inTop?' top3-on':''}" onclick="event.stopPropagation();toggleTodoTop3('${t.id}')">${inTop?'★ In Top 3':'→ Top 3'}</button>
+        <button class="todo-chip" onclick="event.stopPropagation();startEditTodo('${t.id}')">✎ Edit</button>
+      </div>`;
+    const body=editing
+      ?`<div style="flex:1;min-width:0"><input class="todo-edit-inp" id="todoEditInp" value="${esc(t.text).replace(/"/g,'&quot;')}" onkeydown="if(event.key==='Enter')saveEditTodo('${t.id}');if(event.key==='Escape')cancelEditTodo()">
+          <div class="todo-chips"><button class="todo-chip top3-on" onclick="saveEditTodo('${t.id}')">Save</button><button class="todo-chip" onclick="cancelEditTodo()">Cancel</button></div></div>`
+      :`<div style="flex:1;min-width:0"><div class="win-text" style="overflow-wrap:anywhere;cursor:pointer" onclick="toggleTodo('${t.id}')">${esc(t.text)}</div>${chips}</div>`;
+    return `<div class="win-row todo-row${t.done?' done':''}${pri?' pri-'+pri:''}" style="cursor:default">
+      <div class="win-circle" onclick="toggleTodo('${t.id}')" style="cursor:pointer;margin-top:1px">${t.done?'✓':''}</div>
+      ${body}
+      <button onclick="deleteTodo('${t.id}')" style="background:none;border:none;color:var(--ink4);cursor:pointer;font-size:16px;padding:0 6px;touch-action:manipulation;flex-shrink:0" title="Remove">×</button>
     </div>`;
+  };
   document.getElementById('viewBody').innerHTML=`
     <div class="post">
       <div class="post-header"><div class="post-avatar">📝</div><div><div class="post-title">To do</div><div class="post-sub">Stays here until you check it off</div></div></div>
@@ -917,7 +952,9 @@ function renderTodo(){
           <input class="add-win-inp" id="todoInp" placeholder="Add a to-do…" onkeydown="if(event.key==='Enter')addTodo()">
           <button class="add-win-btn" onclick="addTodo()">+</button>
         </div>
-        ${open.length?`<div class="todo-count">${open.length} to go</div><div class="wins-list">${open.map(row).join('')}</div>`
+        ${open.length?`<div class="todo-count">${open.length} to go</div>
+          <div class="todo-legend"><span><i style="background:var(--pink)"></i>Urgent</span><span><i style="background:var(--orange)"></i>Important</span><span>Tap → Top 3 to add it to today's Top 3 actions</span></div>
+          <div class="wins-list">${open.map(row).join('')}</div>`
           :`<div style="font-size:13px;color:var(--ink4);font-style:italic;padding:8px 0">${done.length?'All clear. Nice work ✦':'Nothing here yet. Add your first to-do above.'}</div>`}
         ${done.length?`<div style="margin-top:14px;border-top:1px solid var(--border);padding-top:8px">
           <button class="todo-done-toggle" onclick="todoShowDone=!todoShowDone;renderTodo()"><span>Done (${done.length})</span><span>${todoShowDone?'Hide ▲':'Show ▼'}</span></button>
@@ -926,6 +963,7 @@ function renderTodo(){
         </div>`:''}
       </div>
     </div>`;
+  if(todoEditingId){const e=document.getElementById('todoEditInp');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length);}}
 }
 function addTodo(){
   const inp=document.getElementById('todoInp');const text=(inp.value||'').trim();if(!text)return;
@@ -934,10 +972,56 @@ function addTodo(){
   saveDB('todos',DB.todos);renderTodo();
   const again=document.getElementById('todoInp');if(again)again.focus();
 }
+function updateTodo(id,changes){
+  const now=Date.now();
+  DB.todos=(DB.todos||[]).map(t=>t.id===id?{...t,...changes,u:now}:t);
+  saveDB('todos',DB.todos);
+}
 function toggleTodo(id){
+  if(todoEditingId)return;
   const now=Date.now();let nowDone=false;
   DB.todos=(DB.todos||[]).map(t=>{if(t.id!==id)return t;nowDone=!t.done;return {...t,done:nowDone,doneAt:nowDone?now:null,u:now};});
   saveDB('todos',DB.todos);if(nowDone)burstConfetti();renderTodo();
+}
+function cycleTodoPriority(id){
+  const t=(DB.todos||[]).find(x=>x.id===id);if(!t)return;
+  const next=!t.priority?'urgent':t.priority==='urgent'?'important':'';
+  updateTodo(id,{priority:next});renderTodo();
+}
+function setTop3(list){
+  actions=[...list,'','',''].slice(0,3);
+  saveDB('todayActions',[...actions]);
+  const d=today();
+  if(DB.dailySaved&&DB.dailySaved[d]){DB.dailySaved[d]={...DB.dailySaved[d],actions:actions.filter(a=>a.trim())};saveDB('dailySaved',DB.dailySaved);}
+}
+function toggleTodoTop3(id){
+  const t=(DB.todos||[]).find(x=>x.id===id);if(!t)return;
+  const text=(t.text||'').trim();if(!text)return;
+  const cur=[...actions];
+  const at=cur.findIndex(a=>(a||'').trim()===text);
+  if(at>-1){cur[at]='';actionsDone[at]=false;saveDB('todayActionsDone',[...actionsDone]);setTop3(cur);showToast('Removed from Top 3');renderTodo();return;}
+  const slot=cur.findIndex(a=>!(a||'').trim());
+  if(slot===-1){showToast('Your Top 3 is full. Clear one on the Daily tab first.');return;}
+  cur[slot]=text;setTop3(cur);showToast(`Added to Top 3 as #${slot+1} ✦`);renderTodo();
+}
+function startEditTodo(id){todoEditingId=id;renderTodo();}
+function cancelEditTodo(){todoEditingId=null;renderTodo();}
+function saveEditTodo(id){
+  const e=document.getElementById('todoEditInp');const text=((e&&e.value)||'').trim();
+  const t=(DB.todos||[]).find(x=>x.id===id);
+  if(t&&text&&text!==t.text){
+    const old=(t.text||'').trim();
+    const at=actions.findIndex(a=>(a||'').trim()===old);
+    if(at>-1){const cur=[...actions];cur[at]=text;setTop3(cur);}
+    updateTodo(id,{text});
+  }
+  todoEditingId=null;renderTodo();
+}
+function showToast(msg){
+  let el=document.getElementById('appToast');
+  if(!el){el=document.createElement('div');el.id='appToast';el.className='app-toast';document.body.appendChild(el);}
+  el.textContent=msg;el.style.opacity='1';
+  clearTimeout(showToast._t);showToast._t=setTimeout(()=>{el.style.opacity='0';},2400);
 }
 function deleteTodo(id){tombstone('todos',id);DB.todos=(DB.todos||[]).filter(t=>t.id!==id);saveDB('todos',DB.todos);renderTodo();}
 function clearDoneTodos(){(DB.todos||[]).filter(t=>t.done).forEach(t=>tombstone('todos',t.id));DB.todos=(DB.todos||[]).filter(t=>!t.done);todoShowDone=false;saveDB('todos',DB.todos);renderTodo();}
@@ -1003,12 +1087,26 @@ function addCustomWin(){
   wins.push(val);saveDB('wins',wins);inp.value='';renderWins();
 }
 
+function toggleActionDone(i){
+  const text=(actions[i]||'').trim();if(!text)return;
+  actionsDone[i]=!actionsDone[i];
+  saveDB('todayActionsDone',[...actionsDone]);
+  if(actionsDone[i]){
+    burstConfetti();
+    // also check off the matching to-do, if it came from the To do list
+    const now=Date.now();let hit=false;
+    DB.todos=(DB.todos||[]).map(t=>{if(!hit&&!t.done&&(t.text||'').trim()===text){hit=true;return {...t,done:true,doneAt:now,u:now};}return t;});
+    if(hit)saveDB('todos',DB.todos);
+  }
+  renderActions();autoSaveDaily();
+}
 function renderActions(){
   const el=document.getElementById('actionRows');if(!el)return;
   el.innerHTML=actions.map((a,i)=>`
-    <div class="action-row">
+    <div class="action-row${actionsDone[i]?' action-done':''}">
+      <div class="win-circle action-check" onclick="toggleActionDone(${i})" title="Mark done">${actionsDone[i]?'✓':''}</div>
       <div class="action-num">${i+1}</div>
-      <input class="action-inp" type="text" value="${esc(a)}" placeholder="Action ${i+1}…" oninput="actions[${i}]=this.value;saveDB('todayActions',[...actions]);autoSaveDaily()">
+      <input class="action-inp" type="text" value="${esc(a).replace(/"/g,'&quot;')}" placeholder="Action ${i+1}…" oninput="actions[${i}]=this.value;saveDB('todayActions',[...actions]);autoSaveDaily()">
     </div>`).join('');
 }
 
@@ -1022,10 +1120,11 @@ function saveDaily(silent){
   const value=(document.getElementById('inp_value').value||'').trim();
   const body=((document.getElementById('inp_body')||{}).value||'').trim();
   const actionList=actions.filter(a=>a.trim());
+  const actionsDoneList=actions.map((a,i)=>a.trim()?!!actionsDone[i]:null).filter(x=>x!==null);
   const winsChecked=Array.from(checkedWins).map(i=>wins[i]);
   if(!priority&&!showup&&!value&&!body&&!actionList.length&&!winsChecked.length)return;
   if(!DB.dailySaved)DB.dailySaved={};
-  DB.dailySaved[t]={priority,showup,value,body,actions:actionList,wins:winsChecked,savedAt:Date.now()};
+  DB.dailySaved[t]={priority,showup,value,body,actions:actionList,actionsDone:actionsDoneList,wins:winsChecked,savedAt:Date.now()};
   DB.dailySaved=keepRecent(DB.dailySaved);
   saveDB('dailySaved',DB.dailySaved);
   if(!DB.dailyLog)DB.dailyLog=[];
