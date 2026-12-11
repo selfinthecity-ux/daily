@@ -77,6 +77,8 @@ html,body{height:100%;background:var(--bg);color:var(--ink);font-family:'Inter',
 .todo-row.pri-important{border-left:6px solid var(--orange)}
 .todo-row.cat-work{background:#e1defa}
 .todo-row.cat-personal{background:#fff1c2}
+.todo-row.cat-family{background:#dcf3e6}
+.todo-chip.family{background:#fff;border-color:#3a9d6b;color:#22764c}
 .todo-chip.work{background:var(--purple);border-color:var(--purple);color:#fff}
 .todo-chip.personal{background:#fff;border-color:#e8b20f;color:#8a6500}
 .todo-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
@@ -529,7 +531,7 @@ function deepMergeDB(localD, staged){
 
 
 // ── Update check: GitHub Pages and browsers hold on to old copies of the app ──
-const APP_VERSION='20261211105457';
+const APP_VERSION='20261211105903';
 if(/[?&]v=\d+/.test(location.search)) history.replaceState(null,'',location.pathname+location.hash);
 async function checkForUpdate(){
   try{
@@ -943,7 +945,7 @@ function renderTodo(){
     const editing=todoEditingId===t.id;
     const pri=t.done?'':(t.priority||'');
     const cat=t.done?'':(t.category||'');
-    const catLabel=cat==='work'?'💼 Work':cat==='personal'?'🏡 Personal':'◇ Work / Personal';
+    const catLabel=cat==='work'?'💼 Work':cat==='personal'?'🏡 Personal':cat==='family'?'👧 Family':'◇ Category';
     const inTop=!t.done&&todoInTop3(t);
     const priLabel=pri==='urgent'?'● Urgent':pri==='important'?'● Important':'○ Priority';
     const chips=t.done?'':`<div class="todo-chips">
@@ -972,7 +974,7 @@ function renderTodo(){
           <button class="add-win-btn" onclick="addTodo()">+</button>
         </div>
         ${open.length?`<div class="todo-count">${open.length} to go</div>
-          <div class="todo-legend"><span><i style="background:var(--pink)"></i>Urgent</span><span><i style="background:var(--orange)"></i>Important</span><span><i style="background:#e1defa;border:1px solid var(--purple)"></i>Work</span><span><i style="background:#fff1c2;border:1px solid #e8b20f"></i>Personal</span><span>Drag ⋮⋮ to reorder · Tap → Top 3 to add to today</span></div>
+          <div class="todo-legend"><span><i style="background:var(--pink)"></i>Urgent</span><span><i style="background:var(--orange)"></i>Important</span><span><i style="background:#e1defa;border:1px solid var(--purple)"></i>Work</span><span><i style="background:#fff1c2;border:1px solid #e8b20f"></i>Personal</span><span><i style="background:#dcf3e6;border:1px solid #3a9d6b"></i>Family</span><span>Drag ⋮⋮ to reorder · Tap → Top 3 to add to today</span></div>
           <div class="wins-list" id="todoOpenList">${open.map(row).join('')}</div>`
           :`<div style="font-size:13px;color:var(--ink4);font-style:italic;padding:8px 0">${done.length?'All clear. Nice work ✦':'Nothing here yet. Add your first to-do above.'}</div>`}
         ${done.length?`<div style="margin-top:14px;border-top:1px solid var(--border);padding-top:8px">
@@ -1058,7 +1060,7 @@ function cycleTodoPriority(id){
 }
 function cycleTodoCategory(id){
   const t=(DB.todos||[]).find(x=>x.id===id);if(!t)return;
-  const next=!t.category?'work':t.category==='work'?'personal':'';
+  const next=!t.category?'work':t.category==='work'?'personal':t.category==='personal'?'family':'';
   updateTodo(id,{category:next});renderTodo();
 }
 function setTop3(list){
