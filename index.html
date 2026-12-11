@@ -94,6 +94,10 @@ html,body{height:100%;background:var(--bg);color:var(--ink);font-family:'Inter',
 .todo-handle{flex-shrink:0;width:22px;margin:1px -4px 0 -6px;color:var(--ink4);font-size:15px;letter-spacing:-3px;line-height:22px;text-align:center;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
 .todo-row.dragging{box-shadow:0 10px 28px rgba(39,34,100,.22);opacity:.97;cursor:grabbing!important}
 .todo-ph{border:2px dashed var(--border2);border-radius:12px;background:transparent}
+.actions-done-wrap{margin-top:6px;padding-top:10px;border-top:1px solid var(--border)}
+.actions-done-title{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);margin-bottom:8px}
+.action-done-item{display:flex;align-items:center;gap:10px;padding:6px 2px;font-size:14px;color:var(--ink4);text-decoration:line-through;cursor:pointer;touch-action:manipulation}
+.action-done-item .win-circle{width:20px;height:20px;background:var(--yellow);border-color:var(--yellow);color:var(--purple);text-decoration:none;font-size:10px}
 .todo-count{font-size:12px;font-weight:600;color:var(--ink3);margin:2px 0 10px}
 .todo-done-toggle{width:100%;display:flex;justify-content:space-between;align-items:center;background:none;border:none;padding:6px 2px;font-family:inherit;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);cursor:pointer}
 .add-win-row{display:flex;gap:8px;margin-top:4px}
@@ -674,7 +678,7 @@ async function refreshFromCloud(){
     checkedWins = new Set(DB.todayCheckedWins||[]);
     ensureBedWin();
     actions = (DB.todayActions||['','','']).concat(['','','']).slice(0,3);
-    actionsDone = (DB.todayActionsDone||[]).concat([false,false,false]).slice(0,3).map(Boolean);
+    actionsDone = (DB.todayActionsDone||[]).concat([false,false,false]).slice(0,3).map(Boolean); loadCompletedActions();
     const a=document.activeElement;
     if(!(a && (a.tagName==='TEXTAREA'||a.tagName==='INPUT'))) renderTab();
   }catch(e){}
@@ -691,6 +695,7 @@ let wins=[...DEFAULT_WINS];
 let checkedWins=new Set();
 let actions=['','',''];
 let actionsDone=[false,false,false];
+let actionsCompleted=[];
 let currentQuote=null;
 
 function esc(s){return(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
@@ -735,7 +740,7 @@ async function loadDB(){
   checkedWins = new Set(DB.todayCheckedWins||[]);
   ensureBedWin();
   actions = (DB.todayActions||['','','']).concat(['','','']).slice(0,3);
-  actionsDone = (DB.todayActionsDone||[]).concat([false,false,false]).slice(0,3).map(Boolean);
+  actionsDone = (DB.todayActionsDone||[]).concat([false,false,false]).slice(0,3).map(Boolean); loadCompletedActions();
   document.getElementById('headerDate').textContent = fmtFull(today());
   renderTab();
 }
@@ -759,8 +764,10 @@ function archiveDay(dateStr){
     }
   }
   const winsChecked=(DB.todayCheckedWins||[]).map(i=>wins[i]).filter(Boolean);
-  const actionList=(DB.todayActions||[]).filter(a=>a&&a.trim());
-  const actionsDoneList=(DB.todayActions||[]).map((a,i)=>a&&a.trim()?!!(DB.todayActionsDone||[])[i]:null).filter(x=>x!==null);
+  const doneToday=(DB.todayActionsCompleted||[]).filter(a=>a&&a.trim());
+  const openToday=(DB.todayActions||[]).filter(a=>a&&a.trim());
+  const actionList=[...doneToday,...openToday];
+  const actionsDoneList=[...doneToday.map(()=>true),...openToday.map(()=>false)];
   const prev=(DB.dailySaved||{})[dateStr]||{};
   if(winsChecked.length||actionList.length||Object.keys(prev).length){
     if(!DB.dailySaved)DB.dailySaved={};
@@ -773,7 +780,7 @@ function archiveDay(dateStr){
 function resetDailyFields(t){
   DB.lastDate=t;
   checkedWins=new Set(); actions=['','','']; actionsDone=[false,false,false];
-  DB.todayCheckedWins=[]; DB.todayActions=['','','']; DB.todayActionsDone=[false,false,false];
+  DB.todayCheckedWins=[]; DB.todayActions=['','','']; DB.todayActionsDone=[false,false,false]; actionsCompleted=[]; DB.todayActionsCompleted=[];
   DB.todayMood=null; DB.todayEnergy=null; DB.todayWorkoutType='';
   if(DB.nourish){
     DB.nourish.glasses=0; DB.nourish.vitaminChecks={};
@@ -918,7 +925,7 @@ function renderDaily(){
       </div>
     </div>`;
   renderWins();
-  if(todaySaved.actions&&!(DB.todayActions||[]).some(a=>a&&a.trim()))actions=[...todaySaved.actions,'','',''].slice(0,3);
+  if(todaySaved.actions&&!todaySaved.actionsDone&&!(DB.todayActions||[]).some(a=>a&&a.trim()))actions=[...todaySaved.actions,'','',''].slice(0,3);
   renderActions();
 }
 
@@ -1058,7 +1065,7 @@ function setTop3(list){
   actions=[...list,'','',''].slice(0,3);
   saveDB('todayActions',[...actions]);
   const d=today();
-  if(DB.dailySaved&&DB.dailySaved[d]){DB.dailySaved[d]={...DB.dailySaved[d],actions:actions.filter(a=>a.trim())};saveDB('dailySaved',DB.dailySaved);}
+  if(DB.dailySaved&&DB.dailySaved[d]){const o=actions.filter(a=>a.trim());DB.dailySaved[d]={...DB.dailySaved[d],actions:[...actionsCompleted,...o],actionsDone:[...actionsCompleted.map(()=>true),...o.map(()=>false)]};saveDB('dailySaved',DB.dailySaved);}
 }
 function toggleTodoTop3(id){
   const t=(DB.todos||[]).find(x=>x.id===id);if(!t)return;
@@ -1153,17 +1160,44 @@ function addCustomWin(){
   wins.push(val);saveDB('wins',wins);inp.value='';renderWins();
 }
 
-function toggleActionDone(i){
-  const text=(actions[i]||'').trim();if(!text)return;
-  actionsDone[i]=!actionsDone[i];
-  saveDB('todayActionsDone',[...actionsDone]);
-  if(actionsDone[i]){
-    burstConfetti();
-    // also check off the matching to-do, if it came from the To do list
-    const now=Date.now();let hit=false;
-    DB.todos=(DB.todos||[]).map(t=>{if(!hit&&!t.done&&(t.text||'').trim()===text){hit=true;return {...t,done:true,doneAt:now,u:now};}return t;});
-    if(hit)saveDB('todos',DB.todos);
+// Checking off a Top 3 action moves it to "Done today" and frees the slot for a new one
+function loadCompletedActions(){
+  actionsCompleted=(DB.todayActionsCompleted||[]).filter(a=>a&&a.trim());
+  let moved=false;
+  actions.forEach((a,i)=>{if(actionsDone[i]&&(a||'').trim()){actionsCompleted.push(a.trim());actions[i]='';moved=true;}});
+  if(moved||actionsDone.some(Boolean)){
+    actionsDone=[false,false,false];
+    actions=[...actions.filter(a=>(a||'').trim()),'','',''].slice(0,3);
+    DB.todayActions=[...actions];DB.todayActionsDone=[...actionsDone];DB.todayActionsCompleted=[...actionsCompleted];
   }
+}
+let _actionCompleting=false;
+function toggleActionDone(i){
+  const text=(actions[i]||'').trim();if(!text||_actionCompleting)return;
+  _actionCompleting=true;
+  actionsDone[i]=true;renderActions();burstConfetti();
+  // also check off the matching to-do, if it came from the To do list
+  const now=Date.now();let hit=false;
+  DB.todos=(DB.todos||[]).map(t=>{if(!hit&&!t.done&&(t.text||'').trim()===text){hit=true;return {...t,done:true,doneAt:now,u:now};}return t;});
+  if(hit)saveDB('todos',DB.todos);
+  setTimeout(()=>{
+    actionsCompleted.push(text);
+    const rest=actions.filter((a,j)=>j!==i&&(a||'').trim());
+    actions=[...rest,'','',''].slice(0,3);actionsDone=[false,false,false];
+    saveDB('todayActionsCompleted',[...actionsCompleted]);saveDB('todayActionsDone',[...actionsDone]);
+    setTop3(actions);
+    _actionCompleting=false;renderActions();autoSaveDaily();
+  },650);
+}
+function undoCompletedAction(j){
+  const text=actionsCompleted[j];if(text==null)return;
+  const slot=actions.findIndex(a=>!(a||'').trim());
+  if(slot===-1){showToast('Your Top 3 is full. Clear one first to bring this back.');return;}
+  actionsCompleted.splice(j,1);saveDB('todayActionsCompleted',[...actionsCompleted]);
+  const cur=[...actions];cur[slot]=text;setTop3(cur);
+  // reopen the matching to-do
+  const match=(DB.todos||[]).filter(t=>t.done&&(t.text||'').trim()===text).sort((a,b)=>(b.doneAt||0)-(a.doneAt||0))[0];
+  if(match)updateTodo(match.id,{done:false,doneAt:null});
   renderActions();autoSaveDaily();
 }
 function renderActions(){
@@ -1172,8 +1206,12 @@ function renderActions(){
     <div class="action-row${actionsDone[i]?' action-done':''}">
       <div class="win-circle action-check" onclick="toggleActionDone(${i})" title="Mark done">${actionsDone[i]?'✓':''}</div>
       <div class="action-num">${i+1}</div>
-      <input class="action-inp" type="text" value="${esc(a).replace(/"/g,'&quot;')}" placeholder="Action ${i+1}…" oninput="actions[${i}]=this.value;saveDB('todayActions',[...actions]);autoSaveDaily()">
-    </div>`).join('');
+      <input class="action-inp" type="text" value="${esc(a).replace(/"/g,'&quot;')}" placeholder="${(a||'').trim()||!actionsCompleted.length?'Action '+(i+1)+'…':'Add another…'}" oninput="actions[${i}]=this.value;saveDB('todayActions',[...actions]);autoSaveDaily()">
+    </div>`).join('')+(actionsCompleted.length?`
+    <div class="actions-done-wrap">
+      <div class="actions-done-title">Done today · ${actionsCompleted.length} ✦</div>
+      ${actionsCompleted.map((a,j)=>`<div class="action-done-item" onclick="undoCompletedAction(${j})" title="Tap to undo"><span class="win-circle">✓</span><span>${esc(a)}</span></div>`).join('')}
+    </div>`:'');
 }
 
 let _dailyTimer=null;
@@ -1185,8 +1223,9 @@ function saveDaily(silent){
   const showup=(document.getElementById('inp_showup').value||'').trim();
   const value=(document.getElementById('inp_value').value||'').trim();
   const body=((document.getElementById('inp_body')||{}).value||'').trim();
-  const actionList=actions.filter(a=>a.trim());
-  const actionsDoneList=actions.map((a,i)=>a.trim()?!!actionsDone[i]:null).filter(x=>x!==null);
+  const openList=actions.filter(a=>a.trim());
+  const actionList=[...actionsCompleted,...openList];
+  const actionsDoneList=[...actionsCompleted.map(()=>true),...openList.map(()=>false)];
   const winsChecked=Array.from(checkedWins).map(i=>wins[i]);
   if(!priority&&!showup&&!value&&!body&&!actionList.length&&!winsChecked.length)return;
   if(!DB.dailySaved)DB.dailySaved={};
